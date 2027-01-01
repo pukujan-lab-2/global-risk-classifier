@@ -9,6 +9,13 @@ import {
   spatialViewToPath,
   type AppRoutePath,
 } from "./router.js";
+import { isChatFirstPath } from "./routeUtils.js";
+import { ChatFirstShell } from "./components/chatFirst/ChatFirstShell.js";
+import {
+  detectInlineWidgetKind,
+  INLINE_WIDGET_META,
+  type InlineWidgetKind,
+} from "./components/chatFirst/InlineChatComponentCard.js";
 import {
   Activity,
   ArrowUp,
@@ -168,6 +175,7 @@ interface FollowUpTurn {
   tourSteps?: CopilotTourStep[];
   folded?: boolean;
   walkStopId?: string;
+  inlineWidget?: InlineWidgetKind;
   alternatives?: AlternativesResult;
   alternativesLoading?: boolean;
   alternativesError?: string;
@@ -399,6 +407,7 @@ export default function App() {
     select: (s) => (s.location.search as { domain?: ScoreDomain })?.domain,
   });
   const { workspace, overviewOpen } = pathToSpatialView(pathname);
+  const isChatFirst = isChatFirstPath(pathname);
 
   const [machineState, send] = useMachine(appMachine);
   const {
@@ -436,7 +445,30 @@ export default function App() {
       ? true
       : surfaceMode === "technical"
         ? false
-        : workspace === "analytics";
+        : isChatFirst || workspace === "analytics";
+
+  const handleSwitchVersion = (target: "chat" | "classic") => {
+    void navigate({
+      to: target === "chat" ? "/chat" : "/",
+      search: (prev) => prev,
+    });
+  };
+
+  const handlePrintInlineComponent = (kind: InlineWidgetKind, customPrompt?: string) => {
+    const meta = INLINE_WIDGET_META[kind];
+    setFollowUps((prev) => [
+      ...prev,
+      {
+        id: `inline_${kind}_${Date.now()}`,
+        userText: customPrompt || meta.defaultPrompt,
+        kind: "llm",
+        answer: "",
+        streaming: false,
+        inlineWidget: kind,
+        folded: false,
+      },
+    ]);
+  };
 
   const goToWorkspace = (ws: SpatialWorkspace) => {
     setVrFocusRequest(null);
@@ -472,7 +504,9 @@ export default function App() {
   };
 
   const syncUrlSession = (sid: string | null, clearProductFocus = true) => {
-    const targetPath = spatialViewToPath(workspace, overviewOpen) as AppRoutePath;
+    const targetPath: AppRoutePath = isChatFirst
+      ? "/chat"
+      : (spatialViewToPath(workspace, overviewOpen) as AppRoutePath);
     void navigate({
       to: targetPath,
       search: (prev) => {
@@ -492,7 +526,11 @@ export default function App() {
 
   const clearUrlProductFocus = (targetPath?: AppRoutePath) => {
     void navigate({
-      to: targetPath ?? (spatialViewToPath(workspace, overviewOpen) as AppRoutePath),
+      to:
+        targetPath ??
+        (isChatFirst
+          ? "/chat"
+          : (spatialViewToPath(workspace, overviewOpen) as AppRoutePath)),
       search: (prev) => {
         if (!prev.category && !prev.product) return prev;
         const next = { ...prev, category: undefined, product: undefined };
@@ -1416,13 +1454,25 @@ export default function App() {
           setReportModalOpen(true);
         }
 
+        const resolvedInlineWidget: InlineWidgetKind | undefined = isChatFirst
+          ? nextWorkspace === "globe"
+            ? "globe"
+            : nextWorkspace === "blueprint"
+              ? "blueprint"
+              : nextWorkspace === "graph"
+                ? "graph"
+                : nextHubTab === "overview"
+                  ? "risk"
+                  : nextHubTab
+                    ? (nextHubTab as InlineWidgetKind)
+                    : detectInlineWidgetKind(userText) ?? undefined
+          : undefined;
+
         if (
           nextStops ||
           nextProducts ||
           nextFocus !== undefined ||
-          nextWorkspace ||
-          nextHubTab ||
-          nextVrRoom !== undefined
+          (!isChatFirst && (nextWorkspace || nextHubTab || nextVrRoom !== undefined))
         ) {
           send({
             type: "APPLY_CHAT_ACTIONS",
@@ -1430,52 +1480,56 @@ export default function App() {
             setStops: nextStops,
             setProducts: nextProducts,
             focusLocationId: nextFocus,
-            switchWorkspace: nextWorkspace,
-            openVrRoom: nextVrRoom,
+            switchWorkspace: isChatFirst ? undefined : nextWorkspace,
+            openVrRoom: isChatFirst ? undefined : nextVrRoom,
           });
           if (nextProducts) {
             clearUrlProductFocus(
-              nextVrRoom === true
-                ? "/vr"
-                : nextWorkspace
-                ? spatialViewToPath(nextWorkspace, false)
-                : undefined
+              isChatFirst
+                ? "/chat"
+                : nextVrRoom === true
+                  ? "/vr"
+                  : nextWorkspace
+                    ? spatialViewToPath(nextWorkspace, false)
+                    : undefined
             );
           }
-          if (nextVrRoom === true) {
-            void navigate({ to: "/vr", search: (prev) => ({ ...prev, ...(nextProducts ? { category: undefined, product: undefined } : {}) }) });
-          } else if (nextWorkspace && nextWorkspace !== "analytics") {
-            if (overviewOpen) send({ type: "SET_OVERVIEW", open: false });
-            void navigate({
-              to: spatialViewToPath(nextWorkspace, false),
-              search: (prev) => ({ ...prev, ...(nextProducts ? { category: undefined, product: undefined } : {}) }),
-            });
-            if (isCompact) {
-              send({ type: "CLOSE_PANEL" });
-            } else {
-              const viewLabel =
-                nextWorkspace === "globe"
-                  ? "Globe"
-                  : nextWorkspace === "blueprint"
-                  ? "Blueprint"
-                  : "3D Graph";
-              setGestureCue(`Opened ${viewLabel}`);
-              window.setTimeout(() => setGestureCue((cur) => (cur === `Opened ${viewLabel}` ? null : cur)), 2400);
+          if (!isChatFirst) {
+            if (nextVrRoom === true) {
+              void navigate({ to: "/vr", search: (prev) => ({ ...prev, ...(nextProducts ? { category: undefined, product: undefined } : {}) }) });
+            } else if (nextWorkspace && nextWorkspace !== "analytics") {
+              if (overviewOpen) send({ type: "SET_OVERVIEW", open: false });
+              void navigate({
+                to: spatialViewToPath(nextWorkspace, false),
+                search: (prev) => ({ ...prev, ...(nextProducts ? { category: undefined, product: undefined } : {}) }),
+              });
+              if (isCompact) {
+                send({ type: "CLOSE_PANEL" });
+              } else {
+                const viewLabel =
+                  nextWorkspace === "globe"
+                    ? "Globe"
+                    : nextWorkspace === "blueprint"
+                    ? "Blueprint"
+                    : "3D Graph";
+                setGestureCue(`Opened ${viewLabel}`);
+                window.setTimeout(() => setGestureCue((cur) => (cur === `Opened ${viewLabel}` ? null : cur)), 2400);
+              }
+            } else if (nextHubTab) {
+              if (overviewOpen) send({ type: "SET_OVERVIEW", open: false });
+              selectHubTab(nextHubTab);
+              if (isCompact) send({ type: "CLOSE_PANEL" });
+            } else if (nextWorkspace) {
+              if (overviewOpen) send({ type: "SET_OVERVIEW", open: false });
+              void navigate({
+                to: spatialViewToPath(nextWorkspace, false),
+                search: (prev) => prev,
+              });
+              if (isCompact) send({ type: "CLOSE_PANEL" });
             }
-          } else if (nextHubTab) {
-            if (overviewOpen) send({ type: "SET_OVERVIEW", open: false });
-            selectHubTab(nextHubTab);
-            if (isCompact) send({ type: "CLOSE_PANEL" });
-          } else if (nextWorkspace) {
-            if (overviewOpen) send({ type: "SET_OVERVIEW", open: false });
-            void navigate({
-              to: spatialViewToPath(nextWorkspace, false),
-              search: (prev) => prev,
-            });
-            if (isCompact) send({ type: "CLOSE_PANEL" });
           }
         }
-        if (nextStartWalk) {
+        if (nextStartWalk && !isChatFirst) {
           void handleStartWalk();
         }
         send({ type: "FINISH_RESEARCH", requestSeq: mySeq });
@@ -1498,6 +1552,7 @@ export default function App() {
                   roleStops: json.roleStops,
                   sources: json.sources,
                   reports: json.reports,
+                  inlineWidget: resolvedInlineWidget ?? t.inlineWidget,
                 }
               : t
           )
@@ -2248,6 +2303,67 @@ export default function App() {
     onFocusStation: (id) => requestVrStation(id),
   };
 
+  if (isChatFirst) {
+    return (
+      <>
+        <ChatFirstShell
+          tone={isClaritySurface ? "clarity" : "telemetry"}
+          sessions={sessions}
+          activeSessionId={activeSessionId}
+          turns={followUps}
+          busyQuery={busyQuery}
+          uploadingFiles={uploadingFiles}
+          atlas={atlas}
+          byId={byId}
+          metricsById={metricsById}
+          routeStops={routeStops}
+          previewStops={previewStops}
+          selectedProducts={selectedProducts}
+          supplyChain={hasProduct ? supplyChainQuery.data ?? null : null}
+          supplyLoading={hasProduct && supplyChainQuery.isFetching && !supplyChainQuery.data}
+          analytics={complianceAnalyticsQuery.data ?? null}
+          corridorForecasts={reportCorridorsQuery.data?.data?.forecasts ?? []}
+          hubOverrides={hubOverrides}
+          hasUploadedDocs={Boolean(uploadedDocContext.trim())}
+          lastIngestResult={lastIngestResult}
+          onSetSurfaceMode={(m) => setSurfaceMode(m)}
+          onSwitchToClassic={() => handleSwitchVersion("classic")}
+          onStartNewChat={handleStartNewGuide}
+          onOpenSession={(s) => void handleOpenSavedSession(s)}
+          onDeleteSession={(id) => void handleDeleteSession(id)}
+          onAsk={(q) => void handleAsk("llm", q)}
+          onEmitWidget={(kind) => handlePrintInlineComponent(kind)}
+          onUploadFiles={(files, note) => void handleUploadProjectFiles(files, note)}
+          onOpenReport={() => setReportModalOpen(true)}
+          onSelectLocation={(loc) => {
+            send({ type: "SELECT_LOCATION", locationId: loc.id });
+            void handleAsk("llm", `Explain trade rules, tariffs, and recent risks for ${loc.name} on my active route.`);
+          }}
+          onOverridePartHub={handleOverridePartHub}
+          onDropHubOnRoute={handleDropHubOnRoute}
+          onPreviewRoute={handlePreviewRoute}
+          onLoadChoiceInBlueprint={(choice) => {
+            vrCallbacks.onLoadChoiceInBlueprint(choice);
+            handlePrintInlineComponent("blueprint", `Load ${choice.productName} blueprint.`);
+          }}
+          onDeepDiveChoice={(choice) => vrCallbacks.onDeepDiveChoice(choice)}
+        />
+        <BriefingReportModal
+          open={reportModalOpen}
+          onClose={() => setReportModalOpen(false)}
+          products={effectiveProducts}
+          routeStops={routeStops}
+          byId={byId}
+          analytics={complianceAnalyticsQuery.data ?? null}
+          supplyChain={hasProduct ? supplyChainQuery.data ?? null : null}
+          corridorForecasts={reportCorridorsQuery.data?.data?.forecasts ?? []}
+          hasUploadedDocs={Boolean(uploadedDocContext.trim())}
+          followUps={followUps}
+        />
+      </>
+    );
+  }
+
   return (
     <SpatialCockpit
       workspace={workspace}
@@ -2428,6 +2544,7 @@ export default function App() {
           railExpanded={railExpanded}
           isClaritySurface={isClaritySurface}
           onSetSurfaceMode={(m) => setSurfaceMode(m)}
+          onOpenChatFirst={() => handleSwitchVersion("chat")}
           onExportReport={() => setReportModalOpen(true)}
           onToggleRailExpanded={() => setRailOverride(!railExpanded)}
           onSelectWorkspace={(ws) => goToWorkspace(ws)}
@@ -4164,6 +4281,7 @@ export default function App() {
         onClose={() => setReportModalOpen(false)}
         products={effectiveProducts}
         routeStops={routeStops}
+        byId={byId}
         analytics={complianceAnalyticsQuery.data ?? null}
         supplyChain={hasProduct ? supplyChainQuery.data ?? null : null}
         corridorForecasts={reportCorridorsQuery.data?.data?.forecasts ?? []}

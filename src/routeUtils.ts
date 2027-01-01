@@ -1,7 +1,12 @@
 import type { SpatialWorkspace } from "./state/appMachine.js";
 import type { ScoreDomain } from "../server/dataModel.js";
 
-export type AppRoutePath = "/" | "/globe" | "/blueprint" | "/graph" | "/analytics" | "/vr";
+export type AppRoutePath = "/" | "/chat" | "/globe" | "/blueprint" | "/graph" | "/analytics" | "/vr";
+
+export function isChatFirstPath(pathname: string): boolean {
+  const clean = pathname.replace(/\/+$/, "") || "/";
+  return clean === "/chat";
+}
 
 export const VALID_SCORE_DOMAINS: readonly ScoreDomain[] = [
   "customs_tariffs",

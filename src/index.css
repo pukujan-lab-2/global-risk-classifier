@@ -959,3 +959,9 @@ nav.workshop-menu button {border-radius: 99px}
     page-break-inside: avoid;
   }
 }
+
+/* Smooth scrolling for long inline Chat-First threads */
+.chat-turn-optimized {
+  content-visibility: auto;
+  contain-intrinsic-size: 280px;
+}
