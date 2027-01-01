@@ -110,6 +110,9 @@ export function BlueprintWorkspace({
   onOpenResearch,
   surfaceTone = "telemetry",
   onInspectorOpenChange,
+  embedded = false,
+  closeInspectorSeq = 0,
+  onInlineSelectPart,
 }: {
   supplyChain: SupplyChainAnalysis | null;
   loading?: boolean;
@@ -130,6 +133,9 @@ export function BlueprintWorkspace({
   onOpenResearch?: () => void;
   surfaceTone?: "clarity" | "telemetry";
   onInspectorOpenChange?: (open: boolean) => void;
+  embedded?: boolean;
+  closeInspectorSeq?: number;
+  onInlineSelectPart?: (comp: ComponentOriginItem | null, tab: "parts" | "assembly") => void;
 }) {
   const isPaper = surfaceTone === "clarity";
   const isPaperRef = useRef(isPaper);
@@ -226,6 +232,20 @@ export function BlueprintWorkspace({
       onInspectorOpenChangeRef.current?.(false);
     };
   }, []);
+
+  useEffect(() => {
+    if (closeInspectorSeq > 0) {
+      setInspectorOpen(false);
+    }
+  }, [closeInspectorSeq]);
+
+  const onInlineSelectPartRef = useRef(onInlineSelectPart);
+  onInlineSelectPartRef.current = onInlineSelectPart;
+
+  useEffect(() => {
+    if (!embedded) return;
+    onInlineSelectPartRef.current?.(inspectorOpen ? activeComp : null, inspectorTab);
+  }, [embedded, inspectorOpen, activeComp, inspectorTab]);
 
   useEffect(() => {
     if (components.length > 0 && !components.some((c) => c.id === selectedId)) {
@@ -709,14 +729,17 @@ export function BlueprintWorkspace({
 
   const panelPlacement: PanelPlacement = isCompact ? mobileEdge : inspectorSide;
   const pushLeft =
+    !embedded &&
     !isCompact &&
     ((inspectorOpen && inspectorSide === "left") ||
       (externalPanelOpen && externalPanelSide === "left"));
   const pushRightDock =
+    !embedded &&
     !isCompact &&
     ((inspectorOpen && inspectorSide === "right") ||
       (externalPanelOpen && externalPanelSide === "right" && !externalPanelIsCorner));
   const pushRightCorner =
+    !embedded &&
     !isCompact &&
     !pushRightDock &&
     externalPanelOpen &&
@@ -727,12 +750,16 @@ export function BlueprintWorkspace({
     : pushRightCorner
     ? "mr-[424px]"
     : "";
-  const pushCompactBottom = isCompact && inspectorOpen && mobileEdge === "bottom";
-  const pushCompactTop = isCompact && inspectorOpen && mobileEdge === "top";
+  const pushCompactBottom = !embedded && isCompact && inspectorOpen && mobileEdge === "bottom";
+  const pushCompactTop = !embedded && isCompact && inspectorOpen && mobileEdge === "top";
 
   return (
     <div
-      className={`fixed inset-0 pt-[54px] md:pl-[var(--workspace-rail-w,56px)] overflow-hidden transition-colors ${
+      className={`${
+        embedded
+          ? "relative w-full h-full"
+          : "fixed inset-0 pt-[54px] md:pl-[var(--workspace-rail-w,56px)]"
+      } overflow-hidden transition-colors ${
         isPaper ? "bg-[#F8FAFC]" : "bg-[#070A0E]"
       }`}
     >
@@ -1147,7 +1174,7 @@ export function BlueprintWorkspace({
       </div>
 
       {/* Floating Click-To-Open Spatial Inspector (Slides In & Pushes 3D Hologram Aside) */}
-      {inspectorOpen && (
+      {!embedded && inspectorOpen && (
         <SpatialPanelHost
           title={
             inspectorTab === "assembly"
@@ -1172,13 +1199,23 @@ export function BlueprintWorkspace({
           }}
           onClose={() => setInspectorOpen(false)}
         >
-          <div className="px-3.5 py-2 border-b border-[#1E2936] bg-[#090D13] flex items-center gap-1.5 shrink-0">
+          <div
+            className={`px-3.5 py-2 border-b flex items-center gap-1.5 shrink-0 ${
+              isPaper
+                ? "border-[#DCE3EE] bg-[#F5F7FA]"
+                : "border-[#1E2936] bg-[#090D13]"
+            }`}
+          >
             <button
               type="button"
               onClick={() => setInspectorTab("parts")}
               className={`flex-1 h-8 rounded-[7px] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 inspectorTab === "parts"
-                  ? "bg-[#78D5E3]/12 text-[#78D5E3] border border-[#78D5E3]/45"
+                  ? isPaper
+                    ? "bg-[#FFFFFF] text-[#15368A] border border-[#DCE3EE] shadow-xs"
+                    : "bg-[#78D5E3]/12 text-[#78D5E3] border border-[#78D5E3]/45"
+                  : isPaper
+                  ? "text-[#5B677A] hover:text-[#0F172A] border border-transparent"
                   : "text-[#94A3B8] hover:text-[#F1F5F9] border border-transparent"
               }`}
             >
@@ -1190,7 +1227,11 @@ export function BlueprintWorkspace({
               onClick={() => setInspectorTab("assembly")}
               className={`flex-1 h-8 rounded-[7px] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                 inspectorTab === "assembly"
-                  ? "bg-[#78D5E3]/12 text-[#78D5E3] border border-[#78D5E3]/45"
+                  ? isPaper
+                    ? "bg-[#FFFFFF] text-[#15368A] border border-[#DCE3EE] shadow-xs"
+                    : "bg-[#78D5E3]/12 text-[#78D5E3] border border-[#78D5E3]/45"
+                  : isPaper
+                  ? "text-[#5B677A] hover:text-[#0F172A] border border-transparent"
                   : "text-[#94A3B8] hover:text-[#F1F5F9] border border-transparent"
               }`}
             >

@@ -19,17 +19,29 @@ describe("Chat-First separate route & inline widgets", () => {
     expect(spatialViewToPath("analytics", false)).toBe("/");
   });
 
-  it("maps natural requests to inline chat components", () => {
+  it("maps explicit show/open requests to inline chat components without auto-opening normal questions", () => {
     expect(detectInlineWidgetKind("Show the 3D blueprint and parts")).toBe("blueprint");
     expect(detectInlineWidgetKind("Open the supply graph")).toBe("graph");
     expect(detectInlineWidgetKind("Show my route on the globe")).toBe("globe");
-    expect(detectInlineWidgetKind("Screen suppliers for sanctions")).toBe("suppliers");
-    expect(detectInlineWidgetKind("What are the tariffs and HS code?")).toBe("tariffs");
-    expect(detectInlineWidgetKind("Check safety law and customs rulings")).toBe("rulings");
+    expect(detectInlineWidgetKind("Show suppliers and sanctions")).toBe("suppliers");
+    expect(detectInlineWidgetKind("Show tariffs and HS code")).toBe("tariffs");
+    expect(detectInlineWidgetKind("Show safety law and customs rulings")).toBe("rulings");
     expect(detectInlineWidgetKind("Show port logistics and corridors")).toBe("logistics");
-    expect(detectInlineWidgetKind("Upload BOM certificate")).toBe("uploads");
+    expect(detectInlineWidgetKind("Open file uploads for certificates")).toBe("uploads");
     expect(detectInlineWidgetKind("Show data freshness benchmarks")).toBe("benchmarks");
     expect(detectInlineWidgetKind("Show the 5-pillar risk overview")).toBe("risk");
+
+    // Normal conversational questions must NOT auto-open full cards
+    expect(
+      detectInlineWidgetKind("Source 48V lithium-ion battery packs from China and sell in California")
+    ).toBeNull();
+    expect(
+      detectInlineWidgetKind("Check rules for solar freeze dryers from China into Texas")
+    ).toBeNull();
+    expect(
+      detectInlineWidgetKind("Compare shipping agricultural drones from Vietnam vs China to the US")
+    ).toBeNull();
+    expect(detectInlineWidgetKind("What are the tariffs on lithium batteries?")).toBeNull();
   });
 
   it("renders ZoomableRouteMap cleanly with zero NaN and zero fake starter data", () => {

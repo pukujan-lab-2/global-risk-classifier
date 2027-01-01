@@ -69,6 +69,13 @@ export const INLINE_WIDGET_META: Record<
 export function detectInlineWidgetKind(question: string): InlineWidgetKind | null {
   const q = question.trim().toLowerCase();
   if (!q) return null;
+  const wordCount = q.split(/\s+/).length;
+  const hasExplicitShow =
+    /\b(show|open|display|view|render|draw|plot|print|see|pull\s+up|bring\s+up|pop\s+open)\b/i.test(
+      q
+    ) || wordCount <= 4;
+  if (!hasExplicitShow) return null;
+
   if (/\b(blueprints?|3d\s*models?|exploded|hardware\s*anatomy|parts?\s*3d)\b/i.test(q)) {
     return "blueprint";
   }

@@ -256,63 +256,6 @@ function MapViewport({
 
   return (
     <div className="relative w-full overflow-hidden rounded-[10px] border border-border bg-secondary/40">
-      {/* Floating Zoom & Fullscreen Controls (hidden on print) */}
-      {!printMode && (
-        <div
-          className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-xs backdrop-blur"
-          role="group"
-          aria-label="Map zoom controls"
-        >
-          <button
-            type="button"
-            aria-label="Zoom out map"
-            onClick={() =>
-              setZoom((prev) => {
-                const next = clampZoom(prev - 0.5);
-                if (next === 1) setPan({ x: 0, y: 0 });
-                return next;
-              })
-            }
-            disabled={zoom <= 1}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-secondary disabled:opacity-35 cursor-pointer"
-          >
-            <Minus size={13} />
-          </button>
-          <span className="min-w-[40px] text-center font-mono-code text-[11px] font-medium tabular-nums text-muted-foreground">
-            {Math.round(zoom * 100)}%
-          </span>
-          <button
-            type="button"
-            aria-label="Zoom in map"
-            onClick={() => setZoom((prev) => clampZoom(prev + 0.5))}
-            disabled={zoom >= 3.5}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-secondary disabled:opacity-35 cursor-pointer"
-          >
-            <Plus size={13} />
-          </button>
-          {zoom > 1 && (
-            <button
-              type="button"
-              aria-label="Reset map zoom"
-              onClick={resetView}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-            >
-              <RotateCcw size={12} />
-            </button>
-          )}
-          {onOpenExpand && (
-            <button
-              type="button"
-              aria-label="Expand map fullscreen"
-              onClick={onOpenExpand}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-            >
-              <Expand size={12} />
-            </button>
-          )}
-        </div>
-      )}
-
       {/* Map Canvas Container */}
       <div
         onWheel={handleWheel}
@@ -441,35 +384,93 @@ function MapViewport({
         </div>
       </div>
 
-      {/* Readable Route Legend Strip Underneath (always 12px, clean wrapping on mobile) */}
-      {resolvedStops.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border bg-card px-3 py-2 text-xs">
-          {resolvedStops.map(({ stop, loc }) => {
-            const meta = ROLE_META[stop.role];
-            const dotColor = isDark ? meta.colorDark : meta.colorLight;
-            return (
+      {/* Docked Legend & Zoom Controls Strip Underneath (always 12px, clean wrapping on mobile) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-card px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {resolvedStops.length > 0 ? (
+            resolvedStops.map(({ stop, loc }) => {
+              const meta = ROLE_META[stop.role];
+              const dotColor = isDark ? meta.colorDark : meta.colorLight;
+              return (
+                <button
+                  key={`chip-${stop.id}-${stop.role}`}
+                  type="button"
+                  disabled={!onSelectLocation || printMode}
+                  onClick={() => onSelectLocation?.(loc)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground enabled:cursor-pointer enabled:hover:bg-secondary"
+                >
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0"
+                    style={{ backgroundColor: dotColor }}
+                  />
+                  <span>{loc.name}</span>
+                  <span className="text-muted-foreground">· {meta.label}</span>
+                </button>
+              );
+            })
+          ) : (
+            <span className="text-muted-foreground">
+              No active route stops yet — ask about a product and countries to plot your corridor.
+            </span>
+          )}
+        </div>
+
+        {!printMode && (
+          <div
+            className="flex items-center gap-1 rounded-lg border border-border bg-secondary/50 p-0.5 shrink-0"
+            role="group"
+            aria-label="Map zoom controls"
+          >
+            <button
+              type="button"
+              aria-label="Zoom out map"
+              onClick={() =>
+                setZoom((prev) => {
+                  const next = clampZoom(prev - 0.5);
+                  if (next === 1) setPan({ x: 0, y: 0 });
+                  return next;
+                })
+              }
+              disabled={zoom <= 1}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-foreground hover:bg-card disabled:opacity-35 cursor-pointer"
+            >
+              <Minus size={12} />
+            </button>
+            <span className="min-w-[38px] text-center font-mono-code text-[11px] font-medium tabular-nums text-muted-foreground">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              aria-label="Zoom in map"
+              onClick={() => setZoom((prev) => clampZoom(prev + 0.5))}
+              disabled={zoom >= 3.5}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-foreground hover:bg-card disabled:opacity-35 cursor-pointer"
+            >
+              <Plus size={12} />
+            </button>
+            {zoom > 1 && (
               <button
-                key={`chip-${stop.id}-${stop.role}`}
                 type="button"
-                disabled={!onSelectLocation || printMode}
-                onClick={() => onSelectLocation?.(loc)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground enabled:cursor-pointer enabled:hover:bg-secondary"
+                aria-label="Reset map zoom"
+                onClick={resetView}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground cursor-pointer"
               >
-                <span
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: dotColor }}
-                />
-                <span>{loc.name}</span>
-                <span className="text-muted-foreground">· {meta.label}</span>
+                <RotateCcw size={11} />
               </button>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="border-t border-border bg-card px-3 py-2 text-xs text-muted-foreground">
-          No active route stops yet — ask about a product and countries to plot your corridor.
-        </div>
-      )}
+            )}
+            {onOpenExpand && (
+              <button
+                type="button"
+                aria-label="Expand map fullscreen"
+                onClick={onOpenExpand}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground cursor-pointer"
+              >
+                <Expand size={11} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

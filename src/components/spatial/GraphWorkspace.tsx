@@ -23,6 +23,18 @@ import {
 
 type GraphLayerFilter = "all" | "route" | "parts" | "materials";
 
+export interface EmbeddedGraphNode {
+  id: string;
+  label: string;
+  kind: string;
+  note?: string;
+  originId?: string;
+  score?: number;
+  tariffPct?: number;
+  risk?: string;
+  roleLabel?: string;
+}
+
 interface GraphNode {
   id: string;
   label: string;
@@ -64,6 +76,9 @@ export function GraphWorkspace({
   onOpenResearch,
   onAskAboutNode,
   onInspectorOpenChange,
+  embedded = false,
+  closeInspectorSeq = 0,
+  onInlineSelectNode,
 }: {
   supplyChain: SupplyChainAnalysis | null;
   routeStops: RouteStop[];
@@ -88,6 +103,9 @@ export function GraphWorkspace({
   onOpenResearch: () => void;
   onAskAboutNode: (question: string) => void;
   onInspectorOpenChange?: (open: boolean) => void;
+  embedded?: boolean;
+  closeInspectorSeq?: number;
+  onInlineSelectNode?: (node: EmbeddedGraphNode | null) => void;
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const labelsLayerRef = useRef<HTMLDivElement | null>(null);
@@ -329,6 +347,34 @@ export function GraphWorkspace({
   const activeNode =
     nodes.find((n) => n.id === selectedId) ?? nodes[0] ?? null;
   const hasActiveNode = Boolean(activeNode);
+
+  useEffect(() => {
+    if (closeInspectorSeq > 0) {
+      setInspectorOpen(false);
+    }
+  }, [closeInspectorSeq]);
+
+  const onInlineSelectNodeRef = useRef(onInlineSelectNode);
+  onInlineSelectNodeRef.current = onInlineSelectNode;
+
+  useEffect(() => {
+    if (!embedded) return;
+    if (inspectorOpen && activeNode) {
+      onInlineSelectNodeRef.current?.({
+        id: activeNode.id,
+        label: activeNode.label,
+        kind: activeNode.kind,
+        note: activeNode.note,
+        originId: activeNode.originId,
+        score: activeNode.score,
+        tariffPct: activeNode.tariffPct,
+        risk: activeNode.risk,
+        roleLabel: activeNode.roleLabel,
+      });
+    } else {
+      onInlineSelectNodeRef.current?.(null);
+    }
+  }, [embedded, inspectorOpen, activeNode]);
 
   const onInspectorOpenChangeRef = useRef(onInspectorOpenChange);
   onInspectorOpenChangeRef.current = onInspectorOpenChange;
@@ -903,14 +949,17 @@ export function GraphWorkspace({
 
   const panelPlacement: PanelPlacement = isCompact ? mobileEdge : inspectorSide;
   const pushLeft =
+    !embedded &&
     !isCompact &&
     ((inspectorOpen && inspectorSide === "left") ||
       (externalPanelOpen && externalPanelSide === "left"));
   const pushRightDock =
+    !embedded &&
     !isCompact &&
     ((inspectorOpen && inspectorSide === "right") ||
       (externalPanelOpen && externalPanelSide === "right" && !externalPanelIsCorner));
   const pushRightCorner =
+    !embedded &&
     !isCompact &&
     !pushRightDock &&
     externalPanelOpen &&
@@ -921,11 +970,17 @@ export function GraphWorkspace({
     : pushRightCorner
     ? "mr-[424px]"
     : "";
-  const pushCompactBottom = isCompact && inspectorOpen && mobileEdge === "bottom";
-  const pushCompactTop = isCompact && inspectorOpen && mobileEdge === "top";
+  const pushCompactBottom = !embedded && isCompact && inspectorOpen && mobileEdge === "bottom";
+  const pushCompactTop = !embedded && isCompact && inspectorOpen && mobileEdge === "top";
 
   return (
-    <div className="fixed inset-0 bg-[#070A0E] pt-[54px] md:pl-[var(--workspace-rail-w,56px)] overflow-hidden">
+    <div
+      className={`${
+        embedded
+          ? "relative w-full h-full"
+          : "fixed inset-0 pt-[54px] md:pl-[var(--workspace-rail-w,56px)]"
+      } bg-[#070A0E] overflow-hidden`}
+    >
       {/* Full-Screen 3D Node Constellation — Supports Multi-Axis Motion & Live Hub Drops */}
       <div
         onDragOver={(e) => {
@@ -1236,7 +1291,7 @@ export function GraphWorkspace({
       </div>
 
       {/* Floating Click-To-Open Node Telemetry Panel */}
-      {hasNetwork && inspectorOpen && activeNode && (
+      {!embedded && hasNetwork && inspectorOpen && activeNode && (
         <SpatialPanelHost
           title={activeNode.label}
           icon={<Network size={15} />}
