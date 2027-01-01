@@ -128,6 +128,7 @@ export interface ZoomableRouteMapProps {
   previewStops?: RouteStop[] | null;
   tone?: "clarity" | "telemetry";
   printMode?: boolean;
+  hideExpand?: boolean;
   onSelectLocation?: (loc: JurisdictionSummary) => void;
 }
 
@@ -487,9 +488,9 @@ export function ZoomableRouteMap(props: ZoomableRouteMapProps) {
       <MapViewport
         {...props}
         allowWheelZoom={false}
-        onOpenExpand={props.printMode ? undefined : () => setExpanded(true)}
+        onOpenExpand={props.printMode || props.hideExpand ? undefined : () => setExpanded(true)}
       />
-      {!props.printMode && (
+      {!props.printMode && !props.hideExpand && (
         <Dialog open={expanded} onOpenChange={setExpanded}>
           <DialogContent className="max-w-5xl bg-card border-border text-foreground p-4 sm:p-5">
             <DialogHeader>

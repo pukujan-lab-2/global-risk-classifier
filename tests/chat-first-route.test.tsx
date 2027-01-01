@@ -4,6 +4,7 @@ import { isChatFirstPath, pathToSpatialView, spatialViewToPath } from "../src/ro
 import { detectInlineWidgetKind } from "../src/components/chatFirst/widgetMeta.js";
 import { ZoomableRouteMap } from "../src/components/chatFirst/ZoomableRouteMap.js";
 import { RichAnswerText } from "../src/components/RichAnswerText.js";
+import { MultiChain2DGraph } from "../src/components/spatial/MultiChain2DGraph.js";
 import { JURISDICTION_ATLAS } from "../server/catalog.js";
 
 describe("Chat-First separate route & inline widgets", () => {
@@ -81,5 +82,58 @@ describe("Chat-First separate route & inline widgets", () => {
     const telemetryHtml = renderToStaticMarkup(<RichAnswerText text={sample} tone="telemetry" />);
     expect(telemetryHtml).toContain("#EBF4FA");
     expect(telemetryHtml).toContain("#C4D7E6");
+  });
+
+  it("renders MultiChain2DGraph cleanly in Clarity light mode with zero NaN", () => {
+    const byId = new Map(JURISDICTION_ATLAS.map((loc) => [loc.id, loc]));
+    const html = renderToStaticMarkup(
+      <MultiChain2DGraph
+        supplyChain={{
+          productCategory: "48V Lithium-Ion Battery Pack",
+          modelPreset: "procedural",
+          generatedLive: false,
+          upstreamRequired: false,
+          recommendedSummary: "Test summary",
+          hubComparisons: [],
+          assemblySteps: [],
+          components: [
+            {
+              id: "cells",
+              component: "Lithium-Ion Cell Array",
+              shape: "box",
+              shareNote: "Primary energy storage",
+              whereToSource: "Shenzhen",
+              primaryOriginId: "cn",
+              primaryOriginName: "China",
+              alternateOriginId: "vn",
+              alternateOriginName: "Vietnam",
+              primaryTariffPct: 25,
+              alternateTariffPct: 3,
+              primaryTransitDays: 30,
+              alternateTransitDays: 35,
+              primaryCostTier: "low",
+              alternateCostTier: "medium",
+              differenceSummary: "Lower duty in Vietnam",
+              tariffNote: "Section 301",
+              logisticsNote: "Class 9",
+              rawMaterials: [
+                { name: "Lithium carbonate", originId: "cn", origin: "China", riskLevel: "high" },
+              ],
+            },
+          ],
+        }}
+        routeStops={[
+          { id: "cn", role: "origin" },
+          { id: "nyc", role: "sell" },
+        ]}
+        byId={byId}
+        compact
+        tone="clarity"
+      />
+    );
+    expect(html).toContain("Trace a component");
+    expect(html).toContain("bg-background");
+    expect(html).not.toContain("bg-[#071320]/95");
+    expect(html).not.toContain("NaN");
   });
 });

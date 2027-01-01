@@ -291,14 +291,14 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           type="button"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer border-0 bg-transparent p-0"
+          className="flex min-w-[140px] flex-1 items-center gap-2 text-left cursor-pointer border-0 bg-transparent p-0"
         >
           {collapsed ? (
             <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
           ) : (
             <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate text-sm font-semibold text-foreground">{meta.label}</span>
+          <span className="whitespace-nowrap sm:truncate text-sm font-semibold text-foreground">{meta.label}</span>
           <span className="hidden sm:inline truncate font-mono-code text-xs text-muted-foreground">
             {selectedProducts.length > 0 ? selectedProducts.map((p) => p.name).join(" · ") : meta.shortDesc}
           </span>
@@ -376,7 +376,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
               )}
             </div>
           )}
-          {supports3d && !collapsed && (
+          {!collapsed && (
             <button
               type="button"
               aria-label={`Open ${meta.label} fullscreen`}
@@ -456,6 +456,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
             </InteractiveZoomFrame>
           ) : (
             <ZoomableRouteMap
+              hideExpand
               routeStops={routeStops}
               byId={byId}
               previewStops={previewStops}
@@ -697,7 +698,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
               )}
             </div>
           ) : supplyChain && supplyChain.components.length > 0 ? (
-            <div className="h-[340px] w-full overflow-hidden rounded-[10px] border border-border">
+            <div className="h-[400px] sm:h-[440px] w-full overflow-hidden rounded-[10px] border border-border">
               <MultiChain2DGraph
                 supplyChain={supplyChain}
                 routeStops={routeStops}
@@ -705,6 +706,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                 metricsById={metricsById}
                 hubOverrides={hubOverrides}
                 compact
+                tone={tone}
                 onSelectNodeAsk={onAskRule}
                 onLocateOrigin={(id) => {
                   const loc = byId.get(id);
@@ -769,31 +771,151 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
       </div>
       )}
 
-      {/* Fullscreen Expand Dialog */}
-      {supports3d && (
-        <Dialog open={expanded} onOpenChange={setExpanded}>
-          <DialogContent className="max-w-6xl h-[82vh] bg-card border-border text-foreground flex flex-col p-4">
-            <DialogHeader>
-              <DialogTitle className="text-base font-semibold text-foreground">
-                {meta.label}
-              </DialogTitle>
-            </DialogHeader>
-            <div className="relative flex-1 min-h-0 overflow-hidden rounded-lg border border-border">
-              {kind === "globe" && !is3dActive ? (
-                <ZoomableRouteMap
+      {/* Fullscreen Expand Dialog (available for all 10 inline components) */}
+      <Dialog open={expanded} onOpenChange={setExpanded}>
+        <DialogContent
+          data-hub-tone={tone}
+          className="max-w-6xl h-[85vh] w-[96vw] bg-card border-border text-foreground flex flex-col p-4"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-foreground">
+              {meta.label}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="relative flex-1 min-h-0 overflow-auto rounded-lg border border-border">
+            {kind === "globe" && !is3dActive ? (
+              <ZoomableRouteMap
+                hideExpand
+                routeStops={routeStops}
+                byId={byId}
+                previewStops={previewStops}
+                tone={tone}
+                onSelectLocation={onSelectLocation}
+              />
+            ) : kind === "graph" && !is3dActive && supplyChain && supplyChain.components.length > 0 ? (
+              <div className="h-full min-h-[420px] w-full">
+                <MultiChain2DGraph
+                  supplyChain={supplyChain}
                   routeStops={routeStops}
                   byId={byId}
-                  previewStops={previewStops}
+                  metricsById={metricsById}
+                  hubOverrides={hubOverrides}
                   tone={tone}
-                  onSelectLocation={onSelectLocation}
+                  onSelectNodeAsk={(q) => {
+                    setExpanded(false);
+                    onAskRule(q);
+                  }}
+                  onLocateOrigin={(id) => {
+                    const loc = byId.get(id);
+                    if (loc) onSelectLocation(loc);
+                  }}
                 />
-              ) : (
-                renderInteractive3d(true)
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-      )}
+              </div>
+            ) : supports3d && is3dActive ? (
+              renderInteractive3d(true)
+            ) : (
+              <div className="p-4">
+                {kind === "risk" && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+                    {scorecard.map((pillar) => (
+                      <div key={pillar.key} className="rounded-lg border border-border bg-background p-3 grid gap-1">
+                        <span className="text-xs font-medium text-muted-foreground">{pillar.label}</span>
+                        <span className="font-mono-code text-lg font-semibold text-foreground">
+                          {pillar.score == null ? "—" : pillar.score}
+                        </span>
+                        <span className="text-xs text-muted-foreground">{pillar.directionLabel}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {kind === "blueprint" && supplyChain && supplyChain.components.length > 0 && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {supplyChain.components.map((comp) => (
+                      <div key={comp.id} className="rounded-lg border border-border bg-background p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-foreground">{comp.component}</span>
+                          <span className="font-mono-code text-xs text-muted-foreground">
+                            {comp.primaryTariffPct !== undefined ? `${comp.primaryTariffPct}%` : "TBD"}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {comp.primaryOriginName}
+                          {comp.hs6Code ? ` · ${comp.hs6Code}` : ""}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {kind === "suppliers" && (
+                  <SuppliersView
+                    supplyChain={selectedProducts.length > 0 ? supplyChain : null}
+                    routeStops={routeStops}
+                    hasUploadedDocs={hasUploadedDocs}
+                    onOpenUploads={() => {
+                      setExpanded(false);
+                      onOpenUploads();
+                    }}
+                    onAskRule={(q) => {
+                      setExpanded(false);
+                      onAskRule(q);
+                    }}
+                  />
+                )}
+                {kind === "tariffs" && (
+                  <TariffsView
+                    supplyChain={selectedProducts.length > 0 ? supplyChain : null}
+                    routeStops={routeStops}
+                    onAskRule={(q) => {
+                      setExpanded(false);
+                      onAskRule(q);
+                    }}
+                  />
+                )}
+                {kind === "rulings" && (
+                  <RulingsView
+                    analytics={analytics}
+                    activeProducts={selectedProducts}
+                    onAskRule={(q) => {
+                      setExpanded(false);
+                      onAskRule(q);
+                    }}
+                  />
+                )}
+                {kind === "logistics" && (
+                  <LogisticsView
+                    routeStops={routeStops}
+                    onAskRule={(q) => {
+                      setExpanded(false);
+                      onAskRule(q);
+                    }}
+                  />
+                )}
+                {kind === "uploads" && (
+                  <UploadsView
+                    hasUploadedDocs={hasUploadedDocs}
+                    uploadingFiles={uploadingFiles}
+                    onUploadFiles={onUploadFiles}
+                    lastIngestResult={lastIngestResult}
+                    onAskRule={(q) => {
+                      setExpanded(false);
+                      onAskRule(q);
+                    }}
+                  />
+                )}
+                {kind === "benchmarks" && (
+                  <DataBenchmarksView
+                    onAskRule={(q) => {
+                      setExpanded(false);
+                      onAskRule(q);
+                    }}
+                    audienceMode={tone === "clarity" ? "friendly" : "technical"}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 });
