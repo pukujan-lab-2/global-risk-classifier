@@ -1131,6 +1131,7 @@ export function GraphWorkspace({
         {!hasNetwork && <div className="absolute top-3 left-3 z-30">{productPicker}</div>}
         {hasNetwork && (
           <div className="absolute top-3 left-3 right-3 z-20 flex items-center gap-1.5 pointer-events-none [&>*]:pointer-events-auto">
+            {!embedded && (
             <div className="rounded-[9px] spatial-glass p-1 flex items-center gap-1 shrink-0">
               {(
                 [
@@ -1153,6 +1154,7 @@ export function GraphWorkspace({
                 </button>
               ))}
             </div>
+            )}
 
             {productPicker}
 

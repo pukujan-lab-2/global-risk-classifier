@@ -982,7 +982,11 @@ export function BlueprintWorkspace({
                 c.side === "right"
                   ? "right-[3%] @3xl:right-[7%]"
                   : "left-[3%] @3xl:left-[7%]"
-              } -translate-y-1/2 max-w-[29%] @lg:max-w-[30%] @3xl:max-w-[24%] flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border font-mono-code text-[11px] tracking-[0.04em] uppercase cursor-pointer transition-colors backdrop-blur-sm ${
+              } -translate-y-1/2 ${
+                embedded
+                  ? "max-w-[42%] @lg:max-w-[32%] @3xl:max-w-[25%]"
+                  : "max-w-[29%] @lg:max-w-[30%] @3xl:max-w-[24%]"
+              } flex items-center gap-1.5 px-2.5 py-1.5 rounded-[6px] border font-mono-code text-[11px] tracking-[0.04em] uppercase cursor-pointer transition-colors backdrop-blur-sm ${
                 isPaper
                   ? `focus-visible:outline-2 focus-visible:outline-[#15368A] bg-[#FFFFFF]/96 shadow-sm ${
                       isDrop
@@ -1061,7 +1065,11 @@ export function BlueprintWorkspace({
         )}
 
         {components.length > 0 && (
-          <div className="absolute bottom-[74px] md:bottom-6 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 max-w-[96vw] pointer-events-none">
+          <div
+            className={`absolute ${
+              embedded ? "bottom-2.5 max-w-[calc(100%-16px)]" : "bottom-[74px] md:bottom-6 max-w-[96vw]"
+            } left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none`}
+          >
             <div
               role="group"
               aria-label="Blueprint controls"

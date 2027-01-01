@@ -1477,7 +1477,11 @@ export function GlobeCanvas({
 
       {/* Hover-First Floating Country Readout (No Click Needed Just to Peek) */}
       {hoveredLoc && !activeDragHub && (
-        <div className="pointer-events-none fixed top-[102px] left-1/2 -translate-x-1/2 z-30 rounded-[10px] spatial-glass px-3.5 py-2 flex items-center gap-3 shadow-[0_14px_40px_rgba(0,0,0,0.65)] fade-slide-in">
+        <div
+          className={`pointer-events-none ${
+            embedded ? "absolute top-2.5" : "fixed top-[102px]"
+          } left-1/2 -translate-x-1/2 z-30 rounded-[10px] spatial-glass px-3.5 py-2 flex items-center gap-3 shadow-[0_14px_40px_rgba(0,0,0,0.65)] fade-slide-in`}
+        >
           <div className="min-w-0">
             <div className="text-xs font-semibold text-[#EBF4FA]">
               {hoveredLoc.name.split(",")[0]}
@@ -1509,7 +1513,11 @@ export function GlobeCanvas({
 
       {/* Live Drag-and-Drop Role Zones (Appear ONLY while dragging a country hub) */}
       {activeDragHub && onDropHubWithRole && (
-        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-40 grid grid-cols-5 gap-1.5 w-[min(96vw,640px)] fade-slide-in">
+        <div
+          className={`${
+            embedded ? "absolute bottom-2.5" : "fixed bottom-16"
+          } left-1/2 -translate-x-1/2 z-40 grid grid-cols-5 gap-1.5 w-[min(96%,640px)] fade-slide-in`}
+        >
           {(
             [
               {
@@ -1576,7 +1584,9 @@ export function GlobeCanvas({
         data-globe-controls="true"
         role="group"
         aria-label="Map controls"
-        className="fixed right-3 sm:right-4 bottom-[74px] md:bottom-[70px] z-30 flex flex-col-reverse gap-1 rounded-2xl border border-[#1E2936] bg-[#090D13]/92 p-1 shadow-xl backdrop-blur-xl"
+        className={`${
+          embedded ? "absolute right-2.5 bottom-2.5" : "fixed right-3 sm:right-4 bottom-[74px] md:bottom-[70px]"
+        } z-30 flex flex-col-reverse gap-1 rounded-2xl border border-[#1E2936] bg-[#090D13]/92 p-1 shadow-xl backdrop-blur-xl`}
         onKeyDown={(event) => {
           if (event.key === "Escape" && controlsOpen) {
             event.stopPropagation();

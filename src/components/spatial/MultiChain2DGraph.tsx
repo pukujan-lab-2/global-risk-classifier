@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Maximize2, Pause, Play, RotateCcw } from "lucide-react";
+import { Maximize2, Minus, Pause, Play, Plus, RotateCcw } from "lucide-react";
 import type {
   JurisdictionSummary,
   RouteStop,
@@ -78,6 +78,42 @@ const TONE_STYLE: Record<
   },
 };
 
+const TONE_STYLE_LIGHT: Record<
+  ChainNode["tone"],
+  { border: string; bg: string; dot: string; text: string }
+> = {
+  danger: {
+    border: "#DC2626",
+    bg: "#FEF2F2",
+    dot: "#DC2626",
+    text: "#991B1B",
+  },
+  warn: {
+    border: "#D97706",
+    bg: "#FFFBEB",
+    dot: "#D97706",
+    text: "#92400E",
+  },
+  cyan: {
+    border: "#15368A",
+    bg: "#EFF6FF",
+    dot: "#15368A",
+    text: "#0F172A",
+  },
+  accent: {
+    border: "#15368A",
+    bg: "#EEF2F7",
+    dot: "#15368A",
+    text: "#0F172A",
+  },
+  neutral: {
+    border: "#CBD5E1",
+    bg: "#FFFFFF",
+    dot: "#64748B",
+    text: "#0F172A",
+  },
+};
+
 export function MultiChain2DGraph({
   supplyChain,
   routeStops,
@@ -85,6 +121,7 @@ export function MultiChain2DGraph({
   metricsById,
   hubOverrides = {},
   compact = false,
+  tone = "telemetry",
   onSelectNodeAsk,
   onLocateOrigin,
   onFocusNode,
@@ -97,6 +134,7 @@ export function MultiChain2DGraph({
   metricsById?: Map<string, LocationAnalyticsItem>;
   hubOverrides?: Record<string, ComponentHubOverride>;
   compact?: boolean;
+  tone?: "clarity" | "telemetry";
   onSelectNodeAsk?: (question: string) => void;
   onLocateOrigin?: (jurisdictionId: string) => void;
   onFocusNode?: (node: {
@@ -107,6 +145,9 @@ export function MultiChain2DGraph({
   onOverridePartHub?: (partId: string, hubId: string) => void;
   onDropHubOnRoute?: (hubId: string, role: RouteStopRole) => void;
 }) {
+  const isClarity = tone === "clarity";
+  const nodePalette = isClarity ? TONE_STYLE_LIGHT : TONE_STYLE;
+
   const [overview, setOverview] = useState(false);
   const [traceId, setTraceId] = useState("");
   const [hoveredId, setHoveredId] = useState<string | null>(null);
@@ -463,22 +504,44 @@ export function MultiChain2DGraph({
   const traced = parts.find((n) => n.id === traceId) ?? parts[0];
   const showTrace = traced && !overview;
   const mapRef = useRef<HTMLDivElement>(null);
-  const fitMap = useMemo(
+  const computeFit = useMemo(
     () => () => {
       const el = mapRef.current;
-      if (!el) return;
-      const h = Math.max(90, el.clientHeight - 68);
-      const scale = Math.max(
-        0.2,
-        Math.min(1.4, el.clientWidth / canvasW, h / canvasH),
+      if (!el) return null;
+      const h = Math.max(120, el.clientHeight - 72);
+      const fitScale = Math.max(
+        0.25,
+        Math.min(1.2, el.clientWidth / canvasW, h / canvasH)
       );
-      setZoom(scale);
+      return { el, h, fitScale };
+    },
+    [canvasW, canvasH]
+  );
+  const fitAllMap = useMemo(
+    () => () => {
+      const m = computeFit();
+      if (!m) return;
+      setZoom(m.fitScale);
       setPan({
-        x: (el.clientWidth - canvasW * scale) / 2,
-        y: (h - canvasH * scale) / 2,
+        x: (m.el.clientWidth - canvasW * m.fitScale) / 2,
+        y: Math.max(8, (m.h - canvasH * m.fitScale) / 2),
       });
     },
-    [canvasW, canvasH],
+    [computeFit, canvasW, canvasH]
+  );
+  const fitMap = useMemo(
+    () => () => {
+      const m = computeFit();
+      if (!m) return;
+      const isNarrow = m.el.clientWidth < 720;
+      const scale = isNarrow ? Math.max(0.82, m.fitScale) : m.fitScale;
+      setZoom(scale);
+      setPan({
+        x: isNarrow ? 14 : (m.el.clientWidth - canvasW * scale) / 2,
+        y: Math.max(10, (m.h - canvasH * scale) / 2),
+      });
+    },
+    [computeFit, canvasW, canvasH]
   );
   useEffect(() => {
     if (!mapRef.current) return;
@@ -525,22 +588,40 @@ export function MultiChain2DGraph({
     const selected = activeNode ?? traced;
     return (
       <div
-        className="h-full flex flex-col overflow-auto overscroll-contain @container rounded-xl border border-sky-100/10 bg-[#071320]/95 text-slate-100"
+        className={`h-full flex flex-col overflow-auto overscroll-contain @container rounded-xl border ${
+          isClarity
+            ? "border-border bg-background text-foreground"
+            : "border-sky-100/10 bg-[#071320]/95 text-slate-100"
+        }`}
         onWheel={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 p-3 border-b border-white/10">
-          <span className="text-xs text-sky-200">Trace a component</span>
+        <div
+          className={`flex items-center justify-between gap-3 p-3 border-b ${
+            isClarity ? "border-border bg-card" : "border-white/10"
+          }`}
+        >
+          <span className={`text-xs font-medium ${isClarity ? "text-[#15368A]" : "text-sky-200"}`}>
+            Trace a component
+          </span>
           <button
             type="button"
-            className="rounded-lg border border-sky-200/30 px-3 py-2 text-xs hover:bg-sky-300/15"
+            className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+              isClarity
+                ? "border-[#DCE3EE] bg-[#FFFFFF] text-[#15368A] hover:bg-[#EEF2F7]"
+                : "border-sky-200/30 text-sky-100 hover:bg-sky-300/15"
+            }`}
             onClick={changeView}
           >
             Full map ↗
           </button>
         </div>
         <div className="grid flex-1 @2xl:grid-cols-[minmax(180px,26%)_1fr]">
-          <div className="flex overflow-auto @2xl:flex-col gap-1 p-2 bg-white/[.025]">
+          <div
+            className={`flex overflow-auto @2xl:flex-col gap-1 p-2 ${
+              isClarity ? "bg-secondary/50 border-b @2xl:border-b-0 @2xl:border-r border-border" : "bg-white/[.025]"
+            }`}
+          >
             {parts.map((part, i) => (
               <button
                 type="button"
@@ -560,9 +641,13 @@ export function MultiChain2DGraph({
                   setTraceId(part.id);
                   setSelectedId(null);
                 }}
-                className="flex gap-2 text-left items-start text-sm rounded-lg p-3 min-w-40 text-slate-300 hover:bg-sky-200/10 aria-pressed:bg-sky-300/15 aria-pressed:text-sky-100"
+                className={`flex gap-2 text-left items-start text-sm rounded-lg p-3 min-w-40 cursor-pointer border ${
+                  isClarity
+                    ? "border-transparent text-[#334155] hover:bg-card aria-pressed:bg-card aria-pressed:border-[#15368A]/35 aria-pressed:text-[#0F172A] aria-pressed:font-medium aria-pressed:shadow-xs"
+                    : "border-transparent text-slate-300 hover:bg-sky-200/10 aria-pressed:bg-sky-300/15 aria-pressed:text-sky-100"
+                }`}
               >
-                <span className="font-mono text-sky-300 text-xs pt-0.5">
+                <span className={`font-mono text-xs pt-0.5 ${isClarity ? "text-[#15368A]" : "text-sky-300"}`}>
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 {part.label}
@@ -570,8 +655,10 @@ export function MultiChain2DGraph({
             ))}
           </div>
           <div className="p-4 min-w-0">
-            <h3 className="text-base font-medium mb-1">{traced.label}</h3>
-            <p className="text-sm text-slate-400 mb-4">
+            <h3 className={`text-base font-semibold mb-1 ${isClarity ? "text-[#0F172A]" : "text-slate-100"}`}>
+              {traced.label}
+            </h3>
+            <p className={`text-sm mb-4 ${isClarity ? "text-[#475569]" : "text-slate-400"}`}>
               {
                 supplyChain?.components.find((c) => c.id === traced.id)
                   ?.shareNote
@@ -588,10 +675,22 @@ export function MultiChain2DGraph({
               return (
                 <section
                   key={String(title)}
-                  className="relative ml-1 pl-5 pb-4 border-l border-sky-300/25"
+                  className={`relative ml-1 pl-5 pb-4 border-l ${
+                    isClarity ? "border-[#15368A]/25" : "border-sky-300/25"
+                  }`}
                 >
-                  <span className="absolute -left-1 top-1 size-2 rounded-full bg-sky-300" />
-                  <h4 className="text-xs text-sky-200 mb-2">{String(title)}</h4>
+                  <span
+                    className={`absolute -left-1 top-1 size-2 rounded-full ${
+                      isClarity ? "bg-[#15368A]" : "bg-sky-300"
+                    }`}
+                  />
+                  <h4
+                    className={`text-xs font-semibold mb-2 ${
+                      isClarity ? "text-[#15368A]" : "text-sky-200"
+                    }`}
+                  >
+                    {String(title)}
+                  </h4>
                   <div className="grid gap-2 grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))]">
                     {group.map((n) => (
                       <button
@@ -601,12 +700,16 @@ export function MultiChain2DGraph({
                         onClick={() =>
                           setSelectedId(n.id === selectedId ? null : n.id)
                         }
-                        className="rounded-xl text-left border border-slate-600/60 px-3 py-2 bg-slate-800/50 hover:border-sky-200 aria-pressed:border-emerald-300"
+                        className={`rounded-xl text-left border px-3 py-2 cursor-pointer ${
+                          isClarity
+                            ? "border-border bg-card text-foreground hover:border-[var(--accent)] aria-pressed:border-[var(--accent)] aria-pressed:bg-secondary"
+                            : "border-slate-600/60 bg-slate-800/50 text-slate-100 hover:border-sky-200 aria-pressed:border-emerald-300"
+                        }`}
                       >
-                        <span className="block text-sm">{n.label}</span>
+                        <span className="block text-sm font-medium">{n.label}</span>
                         <span
                           className="text-xs"
-                          style={{ color: TONE_STYLE[n.tone].text }}
+                          style={{ color: isClarity ? "#475569" : nodePalette[n.tone].text }}
                         >
                           {n.sub}
                           {n.col === 0 ? " risk" : ""}
@@ -620,7 +723,13 @@ export function MultiChain2DGraph({
             {dropBanner && <p role="status">{dropBanner}</p>}
           </div>
         </div>
-        <div className="sticky bottom-0 flex flex-wrap items-center gap-2 p-3 border-t border-white/10 bg-[#0c1c2b] text-xs [&>button]:px-3 [&>button]:py-2 [&>button]:rounded-lg [&>button]:bg-sky-200/10 [&>button:hover]:bg-sky-200/25">
+        <div
+          className={`sticky bottom-0 flex flex-wrap items-center gap-2 p-3 border-t text-xs ${
+            isClarity
+              ? "border-border bg-card text-foreground [&>button]:px-3 [&>button]:py-1.5 [&>button]:rounded-lg [&>button]:border [&>button]:border-[#DCE3EE] [&>button]:bg-[#F5F7FA] [&>button]:text-[#15368A] [&>button]:font-medium [&>button:hover]:bg-[#EEF2F7] [&>button]:cursor-pointer"
+              : "border-white/10 bg-[#0c1c2b] [&>button]:px-3 [&>button]:py-2 [&>button]:rounded-lg [&>button]:bg-sky-200/10 [&>button:hover]:bg-sky-200/25 [&>button]:cursor-pointer"
+          }`}
+        >
           <span className="flex-1 font-medium min-w-24">{selected.label}</span>
           {selected.col === 1 && onFocusNode && (
             <button type="button" onClick={() => onFocusNode(selected)}>
@@ -658,13 +767,12 @@ export function MultiChain2DGraph({
         hoverPauseRef.current = false;
       }}
       onWheel={(e) => {
-        // Inside 360° VR, let Cmd/Ctrl+scroll bubble to fly forward/backward through 3D depth!
-        if (compact && (e.ctrlKey || e.metaKey)) return;
+        if (compact && !e.ctrlKey && !e.metaKey) return;
         e.stopPropagation();
         if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
           const factor = Math.exp(-e.deltaY * 0.0014);
           setZoom((z) =>
-            Math.max(0.38, Math.min(1.85, Number((z * factor).toFixed(3)))),
+            Math.max(0.45, Math.min(2.0, Number((z * factor).toFixed(3)))),
           );
         } else {
           setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }));
@@ -719,15 +827,21 @@ export function MultiChain2DGraph({
         setDropTargetId(null);
         if (hubId) handleHubDropOnNode(targetNode, hubId);
       }}
-      className={`relative w-full h-full overflow-hidden bg-[#040A11] select-none cursor-grab active:cursor-grabbing rounded-[10px] transition-shadow ${
-        dropCanvasActive ? "ring-2 ring-[#78D5E3]/75" : ""
+      className={`relative w-full h-full overflow-hidden touch-none select-none cursor-grab active:cursor-grabbing rounded-[10px] transition-shadow ${
+        isClarity ? "bg-[#F8FAFC]" : "bg-[#040A11]"
+      } ${
+        dropCanvasActive
+          ? isClarity
+            ? "ring-2 ring-[#15368A]/60"
+            : "ring-2 ring-[#78D5E3]/75"
+          : ""
       }`}
     >
       {/* Subtle 2D Blueprint Grid */}
-      <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-25">
+      <svg className={`pointer-events-none absolute inset-0 w-full h-full ${isClarity ? "opacity-55" : "opacity-25"}`}>
         <defs>
           <pattern
-            id="multichain-grid"
+            id={`multichain-grid-${tone}`}
             width="28"
             height="28"
             patternUnits="userSpaceOnUse"
@@ -735,13 +849,13 @@ export function MultiChain2DGraph({
             <path
               d="M 28 0 L 0 0 0 28"
               fill="none"
-              stroke="#38BDF8"
-              strokeOpacity="0.24"
+              stroke={isClarity ? "#15368A" : "#38BDF8"}
+              strokeOpacity={isClarity ? "0.12" : "0.24"}
               strokeWidth="0.7"
             />
           </pattern>
         </defs>
-        <rect width="100%" height="100%" fill="url(#multichain-grid)" />
+        <rect width="100%" height="100%" fill={`url(#multichain-grid-${tone})`} />
       </svg>
 
       {/* Interactive Pannable / Zoomable 2D Multi-Chain SVG */}
@@ -756,14 +870,14 @@ export function MultiChain2DGraph({
                 width={204}
                 height={24}
                 rx={6}
-                fill="rgba(8, 17, 24, 0.85)"
-                stroke="rgba(148, 197, 232, 0.2)"
+                fill={isClarity ? "#FFFFFF" : "rgba(8, 17, 24, 0.85)"}
+                stroke={isClarity ? "#DCE3EE" : "rgba(148, 197, 232, 0.2)"}
               />
               <text
                 x={102}
                 y={16}
                 textAnchor="middle"
-                fill="#7DD3FC"
+                fill={isClarity ? "#15368A" : "#7DD3FC"}
                 fontSize={11}
                 fontWeight={600}
               >
@@ -803,10 +917,13 @@ export function MultiChain2DGraph({
 
           {/* Interactive Chain Nodes */}
           {nodes.map((n) => {
-            const st = TONE_STYLE[n.tone];
+            const st = nodePalette[n.tone];
             const isSel = selectedId === n.id;
             const isDrop = dropTargetId === n.id;
             const lit = !activeChainIds || activeChainIds.has(n.id);
+            const activeStroke = isClarity ? "#15368A" : "#78D5E3";
+            const dropFill = isClarity ? "#DBEAFE" : "rgba(120, 213, 227, 0.22)";
+            const subFill = isClarity ? "#475569" : "#90A8BC";
             return (
               <g
                 key={n.id}
@@ -862,8 +979,8 @@ export function MultiChain2DGraph({
                   width={n.w}
                   height={n.h}
                   rx={9}
-                  fill={isDrop ? "rgba(120, 213, 227, 0.22)" : st.bg}
-                  stroke={isDrop || isSel ? "#78D5E3" : st.border}
+                  fill={isDrop ? dropFill : st.bg}
+                  stroke={isDrop || isSel ? activeStroke : st.border}
                   strokeWidth={isDrop || isSel ? 2.2 : 1.2}
                 />
                 <circle cx={14} cy={19} r={4} fill={st.dot} />
@@ -879,7 +996,7 @@ export function MultiChain2DGraph({
                 <text
                   x={14}
                   y={41}
-                  fill="#90A8BC"
+                  fill={subFill}
                   fontSize={10}
                   fontFamily="JetBrains Mono, monospace"
                 >
@@ -899,27 +1016,93 @@ export function MultiChain2DGraph({
 
       {/* Bottom Floating Mini Controls & Selected Node Action Strip */}
       <div className="absolute bottom-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-[8px] spatial-glass px-2 py-1">
+        <div
+          className={`pointer-events-auto flex flex-wrap items-center gap-1 rounded-[8px] px-2 py-1 border ${
+            isClarity
+              ? "bg-[#FFFFFF]/96 border-[#DCE3EE] text-[#0F172A] shadow-sm backdrop-blur-md"
+              : "spatial-glass border-transparent"
+          }`}
+        >
           {traced && (
             <button
               type="button"
               onClick={changeView}
-              className="text-xs text-sky-200 p-2"
+              className={`px-2 py-1 rounded-[5px] text-xs font-medium cursor-pointer ${
+                isClarity
+                  ? "text-[#15368A] hover:bg-[#EEF2F7]"
+                  : "text-sky-200 hover:bg-sky-200/10"
+              }`}
             >
               ← Trace
             </button>
           )}
+          <div
+            role="group"
+            aria-label="2D flow zoom controls"
+            className={`inline-flex items-center gap-0.5 rounded-[6px] border px-0.5 py-0.5 ${
+              isClarity ? "border-[#DCE3EE] bg-[#F5F7FA]" : "border-[#1E2936] bg-[#0B1017]/80"
+            }`}
+          >
+            <button
+              type="button"
+              aria-label="Zoom out 2D flow"
+              onClick={() => setZoom((z) => Math.max(0.45, Math.round((z - 0.2) * 100) / 100))}
+              disabled={zoom <= 0.45}
+              className={`flex h-6 w-6 items-center justify-center rounded-[4px] cursor-pointer disabled:opacity-35 ${
+                isClarity ? "text-[#0F172A] hover:bg-[#FFFFFF]" : "text-[#EBF4FA] hover:bg-[#1E2936]"
+              }`}
+            >
+              <Minus size={12} />
+            </button>
+            <span
+              className={`min-w-[38px] text-center font-mono-code text-[11px] tabular-nums ${
+                isClarity ? "text-[#475569]" : "text-[#7DD3FC]"
+              }`}
+            >
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              aria-label="Zoom in 2D flow"
+              onClick={() => setZoom((z) => Math.min(2.0, Math.round((z + 0.2) * 100) / 100))}
+              disabled={zoom >= 2.0}
+              className={`flex h-6 w-6 items-center justify-center rounded-[4px] cursor-pointer disabled:opacity-35 ${
+                isClarity ? "text-[#0F172A] hover:bg-[#FFFFFF]" : "text-[#EBF4FA] hover:bg-[#1E2936]"
+              }`}
+            >
+              <Plus size={12} />
+            </button>
+            <button
+              type="button"
+              aria-label="Fit 2D flow"
+              onClick={() => {
+                setAutoPan(false);
+                fitAllMap();
+              }}
+              className={`h-6 px-1.5 rounded-[4px] text-[11px] font-medium cursor-pointer ${
+                isClarity
+                  ? "text-[#15368A] hover:bg-[#FFFFFF]"
+                  : "text-[#78D5E3] hover:bg-[#1E2936]"
+              }`}
+            >
+              Fit
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setAutoPan((v) => !v)}
-            className={`px-2 py-0.5 rounded-[5px] text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+            className={`px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
               autoPan
-                ? "bg-[#78D5E3]/18 text-[#78D5E3]"
-                : "text-[#90A8BC] hover:text-[#EBF4FA]"
+                ? isClarity
+                  ? "bg-[#EFF6FF] text-[#15368A]"
+                  : "bg-[#78D5E3]/18 text-[#78D5E3]"
+                : isClarity
+                  ? "text-[#475569] hover:text-[#0F172A]"
+                  : "text-[#90A8BC] hover:text-[#EBF4FA]"
             }`}
           >
             {autoPan ? <Pause size={10} /> : <Play size={10} />}
-            <span>Auto pan</span>
+            <span className="hidden sm:inline">Auto pan</span>
           </button>
           <button
             type="button"
@@ -929,25 +1112,47 @@ export function MultiChain2DGraph({
               setSelectedId(null);
               fitMap();
             }}
-            className="h-6 w-6 rounded-[5px] text-[#90A8BC] hover:text-[#EBF4FA] flex items-center justify-center cursor-pointer"
+            className={`h-6 w-6 rounded-[5px] flex items-center justify-center cursor-pointer ${
+              isClarity
+                ? "text-[#475569] hover:text-[#0F172A] hover:bg-[#F5F7FA]"
+                : "text-[#90A8BC] hover:text-[#EBF4FA]"
+            }`}
           >
             <RotateCcw size={11} />
           </button>
-          <span className="font-mono-code text-[10px] text-[#7DD3FC] px-1">
+          <span
+            className={`hidden sm:inline font-mono-code text-[11px] px-1 ${
+              isClarity ? "text-[#475569]" : "text-[#7DD3FC]"
+            }`}
+          >
             {nodes.length} nodes · {edges.length} links
           </span>
         </div>
 
         {activeNode && (
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-[8px] spatial-glass px-2.5 py-1 fade-slide-in">
-            <span className="text-[11px] font-semibold text-[#EBF4FA] truncate max-w-[160px]">
+          <div
+            className={`pointer-events-auto flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 border fade-slide-in ${
+              isClarity
+                ? "bg-[#FFFFFF]/96 border-[#DCE3EE] text-[#0F172A] shadow-sm backdrop-blur-md"
+                : "spatial-glass border-transparent"
+            }`}
+          >
+            <span
+              className={`text-[11px] font-semibold truncate max-w-[160px] ${
+                isClarity ? "text-[#0F172A]" : "text-[#EBF4FA]"
+              }`}
+            >
               {activeNode.label}
             </span>
             {
               <button
                 type="button"
                 onClick={() => focusNode(activeNode)}
-                className="px-2 py-0.5 rounded-[5px] border border-[#78D5E3]/55 bg-[#78D5E3]/16 text-[#78D5E3] text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                className={`px-2 py-0.5 rounded-[5px] border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                  isClarity
+                    ? "border-[#15368A]/35 bg-[#EFF6FF] text-[#15368A]"
+                    : "border-[#78D5E3]/55 bg-[#78D5E3]/16 text-[#78D5E3]"
+                }`}
               >
                 <Maximize2 size={10} />
                 <span>Focus</span>
@@ -957,7 +1162,11 @@ export function MultiChain2DGraph({
               <button
                 type="button"
                 onClick={() => onLocateOrigin(activeNode.originId!)}
-                className="px-2 py-0.5 rounded-[5px] border border-[#38BDF8]/45 bg-[#0C2A3E] text-[#BAE6FD] text-[10px] font-semibold cursor-pointer"
+                className={`px-2 py-0.5 rounded-[5px] border text-[11px] font-semibold cursor-pointer ${
+                  isClarity
+                    ? "border-[#DCE3EE] bg-[#F5F7FA] text-[#15368A]"
+                    : "border-[#38BDF8]/45 bg-[#0C2A3E] text-[#BAE6FD]"
+                }`}
               >
                 Globe
               </button>
@@ -966,7 +1175,11 @@ export function MultiChain2DGraph({
               <button
                 type="button"
                 onClick={() => onSelectNodeAsk(activeNode.question)}
-                className="px-2 py-0.5 rounded-[5px] border border-[#78D5E3]/45 bg-[#78D5E3]/14 text-[#78D5E3] text-[10px] font-semibold cursor-pointer"
+                className={`px-2 py-0.5 rounded-[5px] border text-[11px] font-semibold cursor-pointer ${
+                  isClarity
+                    ? "border-[#15368A]/35 bg-[#EEF2F7] text-[#15368A]"
+                    : "border-[#78D5E3]/45 bg-[#78D5E3]/14 text-[#78D5E3]"
+                }`}
               >
                 Explain
               </button>
