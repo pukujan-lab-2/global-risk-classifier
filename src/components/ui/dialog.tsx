@@ -14,8 +14,9 @@ const DialogOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     ref={ref}
+    data-focus-overlay="true"
     className={cn(
-      "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out",
+      "fixed inset-0 z-50 bg-black/70 backdrop-blur-sm",
       className
     )}
     {...props}
@@ -31,8 +32,9 @@ const DialogContent = React.forwardRef<
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
+      data-focus-content="true"
       className={cn(
-        "fixed left-1/2 top-1/2 z-50 flex flex-col w-[95vw] max-w-4xl max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl overflow-hidden focus:outline-none",
+        "fixed left-1/2 top-1/2 z-50 flex flex-col w-[95vw] max-w-4xl max-h-[90dvh] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-border bg-card text-foreground shadow-2xl overflow-hidden focus:outline-none",
         className
       )}
       {...props}
@@ -40,7 +42,7 @@ const DialogContent = React.forwardRef<
       {children}
       <DialogPrimitive.Close
         aria-label="Close"
-        className="absolute right-3.5 top-3.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900/80 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-white cursor-pointer"
+        className="absolute right-3.5 top-3.5 inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-secondary/80 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground cursor-pointer"
       >
         <X className="h-4 w-4" />
       </DialogPrimitive.Close>
@@ -55,7 +57,7 @@ const DialogHeader = ({
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <div
     className={cn(
-      "flex flex-col gap-1.5 border-b border-zinc-800/80 pl-4 sm:pl-6 py-4 pr-16 sm:pr-16",
+      "flex flex-col gap-1.5 border-b border-border pl-4 sm:pl-6 py-4 pr-16 sm:pr-16",
       className
     )}
     {...props}

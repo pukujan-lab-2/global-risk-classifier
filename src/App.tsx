@@ -176,6 +176,7 @@ interface FollowUpTurn {
   folded?: boolean;
   walkStopId?: string;
   inlineWidget?: InlineWidgetKind;
+  default3d?: boolean;
   alternatives?: AlternativesResult;
   alternativesLoading?: boolean;
   alternativesError?: string;
@@ -454,7 +455,11 @@ export default function App() {
     });
   };
 
-  const handlePrintInlineComponent = (kind: InlineWidgetKind, customPrompt?: string) => {
+  const handlePrintInlineComponent = (
+    kind: InlineWidgetKind,
+    customPrompt?: string,
+    opts?: { default3d?: boolean }
+  ) => {
     const meta = INLINE_WIDGET_META[kind];
     setFollowUps((prev) => [
       ...prev,
@@ -465,6 +470,7 @@ export default function App() {
         answer: "",
         streaming: false,
         inlineWidget: kind,
+        default3d: opts?.default3d,
         folded: false,
       },
     ]);
@@ -2254,6 +2260,38 @@ export default function App() {
         salesChannel: facts.salesChannel,
       };
       send({ type: "SET_PRODUCTS", products: [nextProd] });
+      const hubText = `${choice.productName} ${choice.title} ${choice.tag}`.toLowerCase();
+      const hubPatterns: Array<[RegExp, string]> = [
+        [/\bvietnam\b/, "vn"],
+        [/\bmexico\b/, "mx"],
+        [/\bmalaysia\b/, "my"],
+        [/\b(?:south korea|korea)\b/, "kr"],
+        [/\btaiwan\b/, "tw"],
+        [/\bindia\b/, "in"],
+        [/\bjapan\b/, "jp"],
+        [/\bgermany\b/, "de"],
+        [/\bpoland\b/, "pl"],
+        [/\bthailand\b/, "th"],
+        [/\bindonesia\b/, "id"],
+        [/\bsingapore\b/, "sg"],
+      ];
+      const matchedHubId = hubPatterns.find(([re]) => re.test(hubText))?.[1];
+      if (
+        matchedHubId &&
+        byId.has(matchedHubId) &&
+        !routeStops.some((s) => s.id === matchedHubId)
+      ) {
+        const sellIdx = routeStops.findIndex((s) => s.role === "sell");
+        const nextStops: RouteStop[] =
+          sellIdx >= 0
+            ? [
+                ...routeStops.slice(0, sellIdx),
+                { id: matchedHubId, role: "assemble" },
+                ...routeStops.slice(sellIdx),
+              ]
+            : [...routeStops, { id: matchedHubId, role: "assemble" }];
+        send({ type: "SET_ROUTE", stops: nextStops });
+      }
       setGestureCue(`Blueprint → ${choice.productName}`);
       window.setTimeout(() => setGestureCue(null), 2000);
     },
@@ -2334,7 +2372,9 @@ export default function App() {
           onPreviewRoute={handlePreviewRoute}
           onLoadChoiceInBlueprint={(choice) => {
             vrCallbacks.onLoadChoiceInBlueprint(choice);
-            handlePrintInlineComponent("blueprint", `Load ${choice.productName} blueprint.`);
+            handlePrintInlineComponent("blueprint", `Load ${choice.productName} blueprint.`, {
+              default3d: true,
+            });
           }}
           onDeepDiveChoice={(choice) => vrCallbacks.onDeepDiveChoice(choice)}
         />

@@ -1,10 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+vi.mock("../src/components/GlobeCanvas.js", () => ({ GlobeCanvas: () => null }));
+vi.mock("../src/components/spatial/BlueprintWorkspace.js", () => ({ BlueprintWorkspace: () => null }));
+vi.mock("../src/components/spatial/GraphWorkspace.js", () => ({ GraphWorkspace: () => null }));
 import { isChatFirstPath, pathToSpatialView, spatialViewToPath } from "../src/routeUtils.js";
 import { detectInlineWidgetKind } from "../src/components/chatFirst/widgetMeta.js";
 import { ZoomableRouteMap } from "../src/components/chatFirst/ZoomableRouteMap.js";
 import { RichAnswerText } from "../src/components/RichAnswerText.js";
 import { MultiChain2DGraph } from "../src/components/spatial/MultiChain2DGraph.js";
+import { InlineChatComponentCard } from "../src/components/chatFirst/InlineChatComponentCard.js";
 import { JURISDICTION_ATLAS } from "../server/catalog.js";
 
 describe("Chat-First separate route & inline widgets", () => {
@@ -68,20 +72,25 @@ describe("Chat-First separate route & inline widgets", () => {
     expect(routeHtml).not.toContain("NaN");
   });
 
-  it("renders RichAnswerText with readable high-contrast tokens for both Clarity and Telemetry", () => {
+  it("renders RichAnswerText with readable high-contrast tokens and inline semantic highlights", () => {
     const sample =
-      "## Summary\n\n**Key rule:** Check `UL 2849` on [CPSC](https://cpsc.gov).\n\n- First item";
+      "## Summary\n\n**Retail rules:** Check UL 2271 for ~10–30% duty on [CPSC](https://cpsc.gov) — missing certs trigger stop-sale orders and `UFLPA` detention.\n\n- First item";
 
     const clarityHtml = renderToStaticMarkup(<RichAnswerText text={sample} tone="clarity" />);
     expect(clarityHtml).toContain("#0F172A");
-    expect(clarityHtml).toContain("#1E293B");
+    expect(clarityHtml).toContain("#334155");
     expect(clarityHtml).toContain("#15368A");
-    expect(clarityHtml).not.toContain("#C4D7E6");
-    expect(clarityHtml).not.toContain("#EBF4FA");
+    expect(clarityHtml).toContain("#B45309");
+    expect(clarityHtml).toContain("#C81E1E");
+    expect(clarityHtml).not.toContain("#CBD5E1");
+    expect(clarityHtml).not.toContain("#F8FAFC");
 
     const telemetryHtml = renderToStaticMarkup(<RichAnswerText text={sample} tone="telemetry" />);
-    expect(telemetryHtml).toContain("#EBF4FA");
-    expect(telemetryHtml).toContain("#C4D7E6");
+    expect(telemetryHtml).toContain("#F8FAFC");
+    expect(telemetryHtml).toContain("#CBD5E1");
+    expect(telemetryHtml).toContain("#78D5E3");
+    expect(telemetryHtml).toContain("#FBBF24");
+    expect(telemetryHtml).toContain("#FB7185");
   });
 
   it("renders MultiChain2DGraph cleanly in Clarity light mode with zero NaN", () => {
@@ -135,5 +144,98 @@ describe("Chat-First separate route & inline widgets", () => {
     expect(html).toContain("bg-background");
     expect(html).not.toContain("bg-[#071320]/95");
     expect(html).not.toContain("NaN");
+  });
+
+  it("keeps 3D blueprint title untruncated and reflects hub overrides in Parts List", () => {
+    const byId = new Map(JURISDICTION_ATLAS.map((loc) => [loc.id, loc]));
+    const html = renderToStaticMarkup(
+      <InlineChatComponentCard
+        turnId="t1"
+        kind="blueprint"
+        tone="telemetry"
+        is3dActive={false}
+        onActivate3d={() => {}}
+        onDeactivate3d={() => {}}
+        atlas={JURISDICTION_ATLAS}
+        byId={byId}
+        metricsById={new Map()}
+        routeStops={[
+          { id: "cn", role: "origin" },
+          { id: "vn", role: "assemble" },
+          { id: "nyc", role: "sell" },
+        ]}
+        previewStops={null}
+        selectedProducts={[
+          {
+            id: "choice-48v-battery-vn",
+            name: "48V Lithium-Ion Battery Pack (Vietnam Assembly)",
+            type: "custom",
+            isStandalone: true,
+          },
+        ]}
+        supplyChain={{
+          productCategory: "48V Lithium-Ion Battery Pack (Vietnam Assembly)",
+          modelPreset: "procedural",
+          generatedLive: true,
+          upstreamRequired: true,
+          recommendedSummary: "Vietnam assembly",
+          hubComparisons: [],
+          assemblySteps: [],
+          components: [
+            {
+              id: "enc",
+              component: "ABS/PC Battery Enclosure",
+              shape: "box",
+              shareNote: "Housing",
+              whereToSource: "Vietnam",
+              primaryOriginId: "cn",
+              primaryOriginName: "China",
+              alternateOriginId: "vn",
+              alternateOriginName: "Vietnam",
+              primaryTariffPct: 6.5,
+              alternateTariffPct: 3.1,
+              primaryTransitDays: 25,
+              alternateTransitDays: 28,
+              primaryCostTier: "low",
+              alternateCostTier: "low",
+              differenceSummary: "Vietnam lowers duty",
+              tariffNote: "MFN",
+              logisticsNote: "Ocean",
+              hs6Code: "392690",
+              rawMaterials: [],
+            },
+          ],
+        }}
+        supplyLoading={false}
+        analytics={null}
+        corridorForecasts={[]}
+        hubOverrides={{
+          enc: {
+            hubId: "vn",
+            hubName: "Vietnam",
+            code: "VN",
+            tariffPct: 3.1,
+            transitDays: 28,
+            costTier: "low",
+            note: "Vietnam assembly hub",
+          },
+        }}
+        hasUploadedDocs={false}
+        uploadingFiles={false}
+        lastIngestResult={null}
+        onSelectLocation={() => {}}
+        onOverridePartHub={() => {}}
+        onDropHubOnRoute={() => {}}
+        onPreviewRoute={() => {}}
+        onUploadFiles={() => {}}
+        onOpenUploads={() => {}}
+        onAskRule={() => {}}
+        onOpenReport={() => {}}
+      />
+    );
+    expect(html).toContain("shrink-0 whitespace-nowrap text-sm font-semibold text-foreground");
+    expect(html).not.toContain("whitespace-nowrap sm:truncate text-sm font-semibold");
+    expect(html).toContain("Vietnam (Override)");
+    expect(html).toContain("~3.1%");
   });
 });

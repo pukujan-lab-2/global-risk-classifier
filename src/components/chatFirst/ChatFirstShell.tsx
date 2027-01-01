@@ -51,6 +51,7 @@ export interface ChatFirstTurnItem {
   sources?: Array<{ title: string; url: string }>;
   uploadedFiles?: IngestedFileSummary[];
   inlineWidget?: InlineWidgetKind;
+  default3d?: boolean;
 }
 
 export interface ChatFirstShellProps {
@@ -153,8 +154,36 @@ export function ChatFirstShell({
   const [draft, setDraft] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [active3dTurnId, setActive3dTurnId] = useState<string | null>(null);
+  const autoActivatedTurnRef = useRef<string | null>(null);
   const [turnOpenedWidget, setTurnOpenedWidget] = useState<Record<string, InlineWidgetKind | null>>({});
+  const [widgetFlashKey, setWidgetFlashKey] = useState(0);
+  const widgetAnchorRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const latest = turns.at(-1);
+    if (latest?.default3d && autoActivatedTurnRef.current !== latest.id) {
+      autoActivatedTurnRef.current = latest.id;
+      setActive3dTurnId(latest.id);
+    }
+  }, [turns]);
+
+  const resolveChecklistWidget = (
+    action: "blueprint" | "globe" | "hub" | "walk" | "export",
+    ctx?: { title?: string; detail?: string }
+  ): InlineWidgetKind => {
+    if (action === "globe" || action === "walk") return "globe";
+    if (action === "blueprint") return "blueprint";
+    if (ctx) {
+      const text = `${ctx.title ?? ""} ${ctx.detail ?? ""}`;
+      if (/upload|supplier\s+doc|certificate\s+file|bom/i.test(text)) return "uploads";
+      if (/hts|tariff|duty|duties|301|classification/i.test(text)) return "tariffs";
+      if (/ruling|ul\s*\d|cert|standard|law|cpsc/i.test(text)) return "rulings";
+      if (/supplier|sanction|uflpa|forced|factory/i.test(text)) return "suppliers";
+      if (/port|ship|freight|logistic|corridor/i.test(text)) return "logistics";
+    }
+    return "risk";
+  };
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
 
@@ -453,21 +482,39 @@ export function ChatFirstShell({
                         hasSources={Boolean(turn.sources?.length)}
                         hasActiveProduct={selectedProducts.length > 0}
                         streaming={turn.streaming}
-                        onNavigateAction={(action) => {
+                        activeAction={(() => {
+                          const cur = turnOpenedWidget[turn.id] ?? turn.inlineWidget;
+                          if (!cur) return null;
+                          if (cur === "blueprint") return "blueprint";
+                          if (cur === "globe") return "globe";
+                          return "hub";
+                        })()}
+                        onNavigateAction={(action, ctx) => {
                           if (action === "export") {
                             onOpenReport();
                             return;
                           }
-                          const mapped: InlineWidgetKind =
-                            action === "globe" || action === "walk"
-                              ? "globe"
-                              : action === "blueprint"
-                                ? "blueprint"
-                                : "risk";
+                          const mapped = resolveChecklistWidget(action, ctx);
+                          const nextVal = ctx
+                            ? mapped
+                            : turnOpenedWidget[turn.id] === mapped
+                              ? null
+                              : mapped;
                           setTurnOpenedWidget((prev) => ({
                             ...prev,
-                            [turn.id]: prev[turn.id] === mapped ? null : mapped,
+                            [turn.id]: nextVal,
                           }));
+                          if (nextVal) {
+                            setWidgetFlashKey((k) => k + 1);
+                            requestAnimationFrame(() => {
+                              requestAnimationFrame(() => {
+                                widgetAnchorRefs.current[turn.id]?.scrollIntoView({
+                                  behavior: "smooth",
+                                  block: "nearest",
+                                });
+                              });
+                            });
+                          }
                         }}
                       />
                     )}
@@ -480,6 +527,21 @@ export function ChatFirstShell({
                       />
                     )}
                     {(turnOpenedWidget[turn.id] ?? turn.inlineWidget) && (
+                      <div
+                        ref={(el) => {
+                          widgetAnchorRefs.current[turn.id] = el;
+                        }}
+                        key={
+                          turnOpenedWidget[turn.id]
+                            ? `w-${turn.id}-${turnOpenedWidget[turn.id]}-${widgetFlashKey}`
+                            : `w-${turn.id}`
+                        }
+                        className={
+                          widgetFlashKey > 0 && turnOpenedWidget[turn.id]
+                            ? "rounded-xl chat-return-flash"
+                            : ""
+                        }
+                      >
                       <InlineChatComponentCard
                         turnId={turn.id}
                         kind={(turnOpenedWidget[turn.id] ?? turn.inlineWidget)!}
@@ -521,6 +583,7 @@ export function ChatFirstShell({
                         onAskRule={onAsk}
                         onOpenReport={onOpenReport}
                       />
+                      </div>
                     )}
                   </div>
                 </div>

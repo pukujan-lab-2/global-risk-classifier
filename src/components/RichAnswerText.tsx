@@ -1,6 +1,81 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ExternalLink, GitBranch } from "lucide-react";
 
+const PROSE_HIGHLIGHT_RE =
+  /(\b(?:stop-sale(?:\s+orders?)?|detain(?:ed|ing)?|detention|recall(?:s|ed|ing)?|forced[- ]labor|fire\/burn\s+hazards?|delistings?|seizure|banned|blocker|high\s+risk)\b|(?:~?\d+(?:\.\d+)?(?:\s*[–-]\s*\d+(?:\.\d+)?)?%\+?|\$\d[\d,]*(?:\.\d+)?(?:\s*[–-]\s*\$?\d[\d,]*(?:\.\d+)?)?|\b\d+\s*[–-]\s*\d+\s*(?:days?|weeks?|months?)\b)|\b(?:UL\s*\d{3,4}[A-Z]?|UN\s*38\.3|IEC\s*\d{4,5}(?:-\d+)?|Section\s+\d{3}|Public\s+Law\s+[\d-]+|HS\s*\d{4,6}(?:\.\d{2})?|GBL\s*§\s*[\d\w-]+|§\s*[\d\w-]+|UFLPA|CPSC|CBP|OFAC|BIS|OSHA|EPA|FDA|FCC|RoHS|REACH|CE\s+mark(?:ing)?|CCC|MFN)\b)/gi;
+
+const RISK_TERM_RE =
+  /^(?:stop-sale(?:\s+orders?)?|detain(?:ed|ing)?|detention|recall(?:s|ed|ing)?|forced[- ]labor|fire\/burn\s+hazards?|delistings?|seizure|banned|blocker|high\s+risk)$/i;
+const RATE_TERM_RE =
+  /^(?:~?\d+(?:\.\d+)?(?:\s*[–-]\s*\d+(?:\.\d+)?)?%\+?|\$\d[\d,]*(?:\.\d+)?(?:\s*[–-]\s*\$?\d[\d,]*(?:\.\d+)?)?|\d+\s*[–-]\s*\d+\s*(?:days?|weeks?|months?))$/i;
+
+function highlightProseTokens(
+  segment: string,
+  isClarity: boolean,
+  keyPrefix: string
+): React.ReactNode[] {
+  const pieces = segment.split(PROSE_HIGHLIGHT_RE);
+  return pieces.map((piece, i) => {
+    if (!piece) return null;
+    if (i % 2 === 1) {
+      if (RISK_TERM_RE.test(piece)) {
+        return (
+          <span
+            key={`${keyPrefix}-${i}`}
+            className={
+              isClarity
+                ? "font-semibold text-[#C81E1E]"
+                : "font-semibold text-[#FB7185]"
+            }
+          >
+            {piece}
+          </span>
+        );
+      }
+      if (RATE_TERM_RE.test(piece)) {
+        return (
+          <span
+            key={`${keyPrefix}-${i}`}
+            className={
+              isClarity
+                ? "font-mono-code font-semibold text-[#B45309]"
+                : "font-mono-code font-semibold text-[#FBBF24]"
+            }
+          >
+            {piece}
+          </span>
+        );
+      }
+      return (
+        <span
+          key={`${keyPrefix}-${i}`}
+          className={
+            isClarity
+              ? "font-semibold text-[#15368A]"
+              : "font-semibold text-[#78D5E3]"
+          }
+        >
+          {piece}
+        </span>
+      );
+    }
+    return <span key={`${keyPrefix}-${i}`}>{piece}</span>;
+  });
+}
+
+function leadInAccentClass(line: string, isClarity: boolean): string | null {
+  const m = line.match(/^\*\*((?:\d+\.\s+)?[^*]{2,90}[:.])\*\*/);
+  if (!m) return null;
+  const heading = m[1].toLowerCase();
+  if (/(risk|recall|forced[- ]labor|safety\s+climate|blocker|detention|enforcement)/.test(heading)) {
+    return isClarity ? "border-[#DC2626]/60" : "border-[#FB7185]/70";
+  }
+  if (/(tariff|duties|duty|cost|estimate|import\s+dut)/.test(heading)) {
+    return isClarity ? "border-[#D97706]/60" : "border-[#FBBF24]/70";
+  }
+  return isClarity ? "border-[#15368A]/55" : "border-[#78D5E3]/65";
+}
+
 function renderInline(text: string, isClarity: boolean): React.ReactNode[] {
   const tokenRegex =
     /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
@@ -17,8 +92,8 @@ function renderInline(text: string, isClarity: boolean): React.ReactNode[] {
           rel="noreferrer"
           className={
             isClarity
-              ? "inline-flex items-center gap-0.5 text-[#15368A] underline underline-offset-2 hover:text-[#0F172A]"
-              : "inline-flex items-center gap-0.5 text-[#78D5E3] underline underline-offset-2 hover:text-[#F1F5F9]"
+              ? "inline-flex items-center gap-0.5 font-medium text-[#15368A] underline underline-offset-2 hover:text-[#0F172A]"
+              : "inline-flex items-center gap-0.5 font-medium text-[#78D5E3] underline underline-offset-2 hover:text-[#F1F5F9]"
           }
         >
           <span>{linkMatch[1]}</span>
@@ -30,9 +105,9 @@ function renderInline(text: string, isClarity: boolean): React.ReactNode[] {
       return (
         <strong
           key={idx}
-          className={isClarity ? "font-semibold italic text-[#0F172A]" : "font-semibold italic text-[#EBF4FA]"}
+          className={isClarity ? "font-semibold italic text-[#0F172A]" : "font-semibold italic text-[#F8FAFC]"}
         >
-          {part.slice(3, -3)}
+          {highlightProseTokens(part.slice(3, -3), isClarity, `bi-${idx}`)}
         </strong>
       );
     }
@@ -40,9 +115,9 @@ function renderInline(text: string, isClarity: boolean): React.ReactNode[] {
       return (
         <strong
           key={idx}
-          className={isClarity ? "font-semibold text-[#0F172A]" : "font-semibold text-[#EBF4FA]"}
+          className={isClarity ? "font-semibold text-[#0F172A]" : "font-semibold text-[#F8FAFC]"}
         >
-          {part.slice(2, -2)}
+          {highlightProseTokens(part.slice(2, -2), isClarity, `b-${idx}`)}
         </strong>
       );
     }
@@ -67,12 +142,12 @@ function renderInline(text: string, isClarity: boolean): React.ReactNode[] {
       !part.startsWith("**")
     ) {
       return (
-        <em key={idx} className={isClarity ? "italic text-[#0F172A]" : "italic text-[#EBF4FA]"}>
-          {part.slice(1, -1)}
+        <em key={idx} className={isClarity ? "italic text-[#0F172A]" : "italic text-[#F8FAFC]"}>
+          {highlightProseTokens(part.slice(1, -1), isClarity, `i-${idx}`)}
         </em>
       );
     }
-    return <span key={idx}>{part}</span>;
+    return <span key={idx}>{highlightProseTokens(part, isClarity, `t-${idx}`)}</span>;
   });
 }
 
@@ -231,8 +306,8 @@ export function RichAnswerText({
   let listOrdered = false;
 
   const bodyCls = compact
-    ? `text-[12.5px] leading-[1.6] ${isClarity ? "text-[#1E293B]" : "text-[#C4D7E6]"}`
-    : `text-[14px] leading-[1.68] ${isClarity ? "text-[#1E293B]" : "text-[#C4D7E6]"}`;
+    ? `text-[12.5px] leading-[1.6] ${isClarity ? "text-[#334155]" : "text-[#CBD5E1]"}`
+    : `text-[14px] leading-[1.68] ${isClarity ? "text-[#334155]" : "text-[#CBD5E1]"}`;
 
   const flushList = (keyBase: number) => {
     if (listItems.length === 0) return;
@@ -242,8 +317,8 @@ export function RichAnswerText({
           key={`ol-${keyBase}`}
           className={`my-1 pl-5 grid gap-1.5 list-decimal ${
             isClarity
-              ? "marker:text-[#15368A]/80 text-[#1E293B]"
-              : "marker:text-[#78D5E3]/80 text-[#C4D7E6]"
+              ? "marker:text-[#15368A]/80 text-[#334155]"
+              : "marker:text-[#78D5E3]/80 text-[#CBD5E1]"
           }`}
         >
           {listItems.map((item, i) => (
@@ -262,8 +337,8 @@ export function RichAnswerText({
           key={`ul-${keyBase}`}
           className={`my-1 pl-4 grid gap-1.5 list-disc ${
             isClarity
-              ? "marker:text-[#15368A]/80 text-[#1E293B]"
-              : "marker:text-[#38BDF8]/80 text-[#C4D7E6]"
+              ? "marker:text-[#15368A]/80 text-[#334155]"
+              : "marker:text-[#38BDF8]/80 text-[#CBD5E1]"
           }`}
         >
           {listItems.map((item, i) => (
@@ -548,8 +623,12 @@ export function RichAnswerText({
     }
 
     flushList(idx);
+    const accentCls = !compact ? leadInAccentClass(line, isClarity) : null;
     blocks.push(
-      <p key={`p-${idx}`} className={`m-0 ${bodyCls}`}>
+      <p
+        key={`p-${idx}`}
+        className={`m-0 ${bodyCls}${accentCls ? ` pl-3 border-l-2 py-0.5 ${accentCls}` : ""}`}
+      >
         {renderInline(line, isClarity)}
       </p>
     );
@@ -558,8 +637,8 @@ export function RichAnswerText({
   flushList(lines.length);
 
   return (
-    <div className={`grid ${compact ? "gap-2" : "gap-2.5"} fade-slide-in`}>
-      <div className={`grid ${compact ? "gap-1.5" : "gap-2"}`}>{blocks}</div>
+    <div className={`grid ${compact ? "gap-2" : "gap-3"} fade-slide-in`}>
+      <div className={`grid ${compact ? "gap-1.5" : "gap-3"}`}>{blocks}</div>
 
       {sources && sources.length > 0 && (
         <div
