@@ -63,6 +63,7 @@ export interface WorkspaceShellNavProps {
   isClaritySurface?: boolean;
   onSetSurfaceMode?: (mode: "friendly" | "technical") => void;
   onExportReport?: () => void;
+  onOpenChatFirst?: () => void;
   onToggleRailExpanded: () => void;
   onSelectWorkspace: (ws: SpatialWorkspace) => void;
   onSelectHubTab: (tab: HubTabId) => void;
@@ -123,6 +124,7 @@ export function WorkspaceShellNav({
   isClaritySurface,
   onSetSurfaceMode,
   onExportReport,
+  onOpenChatFirst,
   onToggleRailExpanded,
   onSelectWorkspace,
   onSelectHubTab,
@@ -405,6 +407,22 @@ export function WorkspaceShellNav({
                     )}
                     <span>{shareCopied ? "Brief Copied" : "Share Brief"}</span>
                   </button>
+                  {onOpenChatFirst && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenChatFirst();
+                      }}
+                      className={`px-2.5 py-2 rounded-[7px] text-left text-xs font-medium flex items-center gap-2 cursor-pointer ${
+                        isClarity ? "hover:bg-[#F5F7FA]" : "hover:bg-[#141B24]"
+                      }`}
+                    >
+                      <MessageSquare size={14} className={isClarity ? "text-[#15368A]" : "text-[#78D5E3]"} />
+                      <span>Switch to Chat View</span>
+                    </button>
+                  )}
                   {onExportReport && (
                     <button
                       type="button"
@@ -644,8 +662,44 @@ export function WorkspaceShellNav({
             </div>
           </div>
 
-          {/* Footer: Isolated 360° VR Lab Entry + Collapse Toggle */}
+          {/* Footer: Chat View Switch + Isolated 360° VR Lab Entry + Collapse Toggle */}
           <div className={`border-t grid gap-1 ${isClarity && railExpanded ? "px-5 py-3 border-[#E2E8F0]" : `p-2 ${isClarity ? "border-[#DCE3EE]" : "border-[#1E2936]"}`}`}>
+            {onOpenChatFirst &&
+              (railExpanded ? (
+                <button
+                  type="button"
+                  aria-label="Switch to separate Chat View"
+                  onClick={onOpenChatFirst}
+                  className={`w-full h-9 rounded-[7px] border flex items-center justify-center gap-2 text-xs font-medium cursor-pointer transition-colors ${
+                    isClarity
+                      ? "border-[#DCE3EE] bg-[#F5F7FA] text-[#0F172A] hover:bg-[#EEF2F7] hover:text-[#15368A]"
+                      : "border-[#1E2936] bg-[#0E141C]/80 text-[#CBD5E1] hover:border-[#78D5E3]/45 hover:text-[#F1F5F9]"
+                  }`}
+                >
+                  <MessageSquare size={14} className={isClarity ? "text-[#15368A] shrink-0" : "text-[#78D5E3] shrink-0"} />
+                  <span>Chat View</span>
+                </button>
+              ) : (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Switch to separate Chat View"
+                      onClick={onOpenChatFirst}
+                      className={`w-full h-9 rounded-[7px] border flex items-center justify-center cursor-pointer transition-colors ${
+                        isClarity
+                          ? "border-[#DCE3EE] bg-[#F5F7FA] hover:border-[#15368A]/45 text-[#5B677A] hover:text-[#15368A]"
+                          : "border-[#1E2936] bg-[#0E141C]/80 hover:border-[#78D5E3]/45 text-[#94A3B8] hover:text-[#78D5E3]"
+                      }`}
+                    >
+                      <MessageSquare size={16} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="right" className={tooltipCls}>
+                    Chat View
+                  </TooltipContent>
+                </Tooltip>
+              ))}
             {railExpanded ? (
               <button
                 type="button"
@@ -1012,6 +1066,26 @@ export function WorkspaceShellNav({
                   Share Brief
                 </button>
               </div>
+              {onOpenChatFirst && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMoreOpen(false);
+                    onOpenChatFirst();
+                  }}
+                  className={`px-3 py-2.5 rounded-[8px] border text-left text-xs font-medium flex items-center justify-between cursor-pointer ${
+                    isClarity
+                      ? "border-[#DCE3EE] bg-[#F5F7FA]"
+                      : "border-[#1E2936] bg-[#0E141C]"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2.5">
+                    <MessageSquare size={15} className={isClarity ? "text-[#15368A]" : "text-[#78D5E3]"} />
+                    Switch to Chat View
+                  </span>
+                  <ChevronRight size={14} className="opacity-50" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

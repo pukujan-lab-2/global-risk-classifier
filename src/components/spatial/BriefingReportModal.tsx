@@ -2,7 +2,8 @@ import { Fragment, useEffect, useMemo } from "react";
 import { Download, Printer, ShieldCheck, X } from "lucide-react";
 import type { CorridorDisruptionForecast } from "../../../server/dataModel.js";
 import type { SupplyChainAnalysis } from "../../../server/supplyChainEngine.js";
-import type { ProductSpec, RouteStop } from "../../../server/types.js";
+import type { JurisdictionSummary, ProductSpec, RouteStop } from "../../../server/types.js";
+import { ZoomableRouteMap } from "../chatFirst/ZoomableRouteMap.js";
 import {
   buildFivePillarScorecard,
   filterAnalyticsForResearch,
@@ -266,6 +267,7 @@ export function BriefingReportModal({
   onClose,
   products,
   routeStops,
+  byId,
   analytics,
   supplyChain,
   corridorForecasts,
@@ -276,6 +278,7 @@ export function BriefingReportModal({
   onClose: () => void;
   products: ProductSpec[];
   routeStops: RouteStop[];
+  byId?: Map<string, JurisdictionSummary>;
   analytics: ComplianceAnalyticsData | null;
   supplyChain: SupplyChainAnalysis | null;
   corridorForecasts: CorridorDisruptionForecast[];
@@ -492,6 +495,21 @@ export function BriefingReportModal({
               </span>
             </div>
           </header>
+
+          {/* Embedded Vector Route Map (Prints cleanly inside PDF) */}
+          {routeStops.length > 0 && byId && byId.size > 0 && (
+            <section className="grid gap-3 print:break-inside-avoid">
+              <h2 className="m-0 text-sm font-semibold uppercase tracking-[0.08em] text-[#15368A]">
+                Route Map
+              </h2>
+              <ZoomableRouteMap
+                routeStops={routeStops}
+                byId={byId}
+                tone="clarity"
+                printMode
+              />
+            </section>
+          )}
 
           {/* Section 1: 5-Pillar Risk Summary */}
           <section className="grid gap-3">

@@ -1,0 +1,633 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowUp,
+  ChevronDown,
+  FileDown,
+  LayoutDashboard,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Paperclip,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import type { CorridorDisruptionForecast } from "../../../server/dataModel.js";
+import type {
+  IngestedFileSummary,
+  ProjectIngestResult,
+} from "../../../server/projectIngest.js";
+import type { ComponentHubOverride } from "../spatial/hubCatalog.js";
+import type { SupplyChainAnalysis } from "../../../server/supplyChainEngine.js";
+import type { A2UIChoiceCard, AgentUiPayload } from "../../../server/tanstackAiStream.js";
+import type {
+  ChatSession,
+  JurisdictionSummary,
+  ProductSpec,
+  RouteStop,
+  VisualBlock,
+} from "../../../server/types.js";
+import type { ComplianceAnalyticsData } from "../AnalyticsDropdown.js";
+import type { LocationAnalyticsItem } from "../FullScreenGlobe.js";
+import { RichAnswerText } from "../RichAnswerText.js";
+import { VisualBlockView } from "../VisualBlocks.js";
+import { A2UIChoiceDeck } from "../spatial/A2UICards.js";
+import { BrandWordmark } from "../spatial/BrandMark.js";
+import { ChatVisualWidgets } from "../spatial/ChatVisualWidgets.js";
+import {
+  INLINE_WIDGET_META,
+  InlineChatComponentCard,
+  type InlineWidgetKind,
+} from "./InlineChatComponentCard.js";
+
+export interface ChatFirstTurnItem {
+  id: string;
+  userText: string;
+  answer?: string;
+  streaming?: boolean;
+  visual?: VisualBlock;
+  choices?: A2UIChoiceCard[];
+  agentUi?: AgentUiPayload | null;
+  sources?: Array<{ title: string; url: string }>;
+  uploadedFiles?: IngestedFileSummary[];
+  inlineWidget?: InlineWidgetKind;
+}
+
+export interface ChatFirstShellProps {
+  tone: "clarity" | "telemetry";
+  sessions: ChatSession[];
+  activeSessionId: string | null;
+  turns: ChatFirstTurnItem[];
+  busyQuery: boolean;
+  uploadingFiles: boolean;
+  atlas: JurisdictionSummary[];
+  byId: Map<string, JurisdictionSummary>;
+  metricsById: Map<string, LocationAnalyticsItem>;
+  routeStops: RouteStop[];
+  previewStops: RouteStop[] | null;
+  selectedProducts: ProductSpec[];
+  supplyChain: SupplyChainAnalysis | null;
+  supplyLoading: boolean;
+  analytics: ComplianceAnalyticsData | null;
+  corridorForecasts: CorridorDisruptionForecast[];
+  hubOverrides: Record<string, ComponentHubOverride>;
+  hasUploadedDocs: boolean;
+  lastIngestResult: ProjectIngestResult | null;
+  onSetSurfaceMode: (mode: "friendly" | "technical") => void;
+  onSwitchToClassic: () => void;
+  onStartNewChat: () => void;
+  onOpenSession: (session: ChatSession) => void;
+  onDeleteSession: (sessionId: string) => void;
+  onAsk: (question: string) => void;
+  onEmitWidget: (kind: InlineWidgetKind) => void;
+  onUploadFiles: (files: File[], note?: string) => void;
+  onOpenReport: () => void;
+  onSelectLocation: (loc: JurisdictionSummary) => void;
+  onOverridePartHub: (partId: string, hubId: string) => void;
+  onDropHubOnRoute: (hubId: string, role: RouteStop["role"]) => void;
+  onPreviewRoute: (stops: RouteStop[]) => void;
+  onLoadChoiceInBlueprint: (choice: A2UIChoiceCard) => void;
+  onDeepDiveChoice: (choice: A2UIChoiceCard) => void;
+}
+
+const STARTER_PROMPTS = [
+  "Source 48V lithium-ion battery packs from China and sell in California",
+  "Compare shipping agricultural drones from Vietnam vs China to the US",
+  "Check rules for solar freeze dryers from China into Texas",
+];
+
+const MORE_WIDGET_ORDER: InlineWidgetKind[] = [
+  "risk",
+  "suppliers",
+  "tariffs",
+  "rulings",
+  "logistics",
+  "uploads",
+  "benchmarks",
+];
+
+/**
+ * Separate Chat-First shell mounted at `/chat`.
+ * Keeps the older Classic multi-screen workspace untouched while sharing live session,
+ * data, uploads, and printable briefing state.
+ */
+export function ChatFirstShell({
+  tone,
+  sessions,
+  activeSessionId,
+  turns,
+  busyQuery,
+  uploadingFiles,
+  atlas,
+  byId,
+  metricsById,
+  routeStops,
+  previewStops,
+  selectedProducts,
+  supplyChain,
+  supplyLoading,
+  analytics,
+  corridorForecasts,
+  hubOverrides,
+  hasUploadedDocs,
+  lastIngestResult,
+  onSetSurfaceMode,
+  onSwitchToClassic,
+  onStartNewChat,
+  onOpenSession,
+  onDeleteSession,
+  onAsk,
+  onEmitWidget,
+  onUploadFiles,
+  onOpenReport,
+  onSelectLocation,
+  onOverridePartHub,
+  onDropHubOnRoute,
+  onPreviewRoute,
+  onLoadChoiceInBlueprint,
+  onDeepDiveChoice,
+}: ChatFirstShellProps) {
+  const isClarity = tone === "clarity";
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [active3dTurnId, setActive3dTurnId] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || turns.length === 0) return;
+    requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    });
+  }, [turns.length]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = draft.trim();
+    if (!q || busyQuery) return;
+    setDraft("");
+    onAsk(q);
+  };
+
+  const handlePickFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    if (files.length === 0) return;
+    onUploadFiles(files);
+  };
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col p-3 gap-3">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <button
+          type="button"
+          onClick={onStartNewChat}
+          className="cursor-pointer border-0 bg-transparent p-0"
+          aria-label="Global Risk Guide new chat"
+        >
+          <BrandWordmark tone={tone} />
+        </button>
+        <button
+          type="button"
+          aria-label="Collapse sidebar"
+          onClick={() => {
+            setSidebarOpen(false);
+            setMobileMenuOpen(false);
+          }}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+        >
+          <span className="hidden md:inline-flex">
+            <PanelLeftClose size={16} />
+          </span>
+          <span className="inline-flex md:hidden">
+            <X size={16} />
+          </span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          onStartNewChat();
+          setMobileMenuOpen(false);
+        }}
+        className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+      >
+        <Plus size={14} />
+        <span>New chat</span>
+      </button>
+
+      <nav
+        aria-label="Saved chats"
+        className="flex-1 min-h-0 overflow-y-auto space-y-1 pr-0.5"
+      >
+        {sessions.length === 0 ? (
+          <p className="px-2 py-3 text-xs text-muted-foreground">No saved chats yet.</p>
+        ) : (
+          sessions.map((s) => {
+            const active = s.id === activeSessionId;
+            return (
+              <div
+                key={s.id}
+                className={`group flex items-center gap-1 rounded-lg border px-2 py-1.5 ${
+                  active
+                    ? "border-border bg-card text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenSession(s);
+                    setMobileMenuOpen(false);
+                  }}
+                  className="flex-1 min-w-0 truncate text-left text-xs font-medium cursor-pointer border-0 bg-transparent p-0 text-inherit"
+                >
+                  {s.title || "Untitled research"}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Delete ${s.title || "chat"}`}
+                  onClick={() => onDeleteSession(s.id)}
+                  className="opacity-0 group-hover:opacity-100 focus:opacity-100 rounded p-1 text-muted-foreground hover:text-destructive cursor-pointer border-0 bg-transparent"
+                >
+                  <Trash2 size={12} />
+                </button>
+              </div>
+            );
+          })
+        )}
+      </nav>
+
+      {/* Sidebar Footer: Mode Switch + Separate Classic Workspace Switch */}
+      <div className="mt-auto grid gap-2 border-t border-border pt-3">
+        <div
+          role="group"
+          aria-label="Display mode"
+          className="grid grid-cols-2 gap-1 rounded-lg border border-border bg-secondary/60 p-0.5"
+        >
+          <button
+            type="button"
+            aria-pressed={isClarity}
+            onClick={() => onSetSurfaceMode("friendly")}
+            className={`rounded-md px-2 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              isClarity
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Friendly
+          </button>
+          <button
+            type="button"
+            aria-pressed={!isClarity}
+            onClick={() => onSetSurfaceMode("technical")}
+            className={`rounded-md px-2 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
+              !isClarity
+                ? "bg-card text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Technical
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMenuOpen(false);
+            onSwitchToClassic();
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+        >
+          <LayoutDashboard size={14} />
+          <span>Classic Workspace</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      className={`flex h-screen w-full overflow-hidden bg-background text-foreground ${
+        isClarity ? "surface-clarity" : ""
+      }`}
+    >
+      {/* Desktop Slim Sidebar */}
+      {sidebarOpen && (
+        <aside className="hidden md:flex w-[248px] shrink-0 flex-col border-r border-border bg-card/60">
+          {sidebarContent}
+        </aside>
+      )}
+
+      {/* Mobile Slide-Over Sidebar */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <button
+            type="button"
+            aria-label="Close sidebar overlay"
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-background/70 backdrop-blur-xs border-0 cursor-pointer"
+          />
+          <aside className="relative z-10 flex h-full w-[264px] max-w-[82vw] flex-col border-r border-border bg-card shadow-xl">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Centered Chat Area */}
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* Mobile Bar / Collapsed Reopen Bar */}
+        <header
+          className={`flex items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur ${
+            sidebarOpen ? "md:hidden" : ""
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              aria-label="Open sidebar"
+              onClick={() => {
+                setSidebarOpen(true);
+                setMobileMenuOpen(true);
+              }}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-foreground hover:bg-secondary cursor-pointer"
+            >
+              <span className="hidden md:inline-flex">
+                <PanelLeftOpen size={15} />
+              </span>
+              <span className="inline-flex md:hidden">
+                <Menu size={15} />
+              </span>
+            </button>
+            <BrandWordmark tone={tone} compact />
+          </div>
+        </header>
+
+        {/* Scrollable Conversation Thread */}
+        <div
+          ref={scrollRef}
+          className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+        >
+          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6">
+            {turns.length === 0 ? (
+              <div className="mx-auto mt-[10vh] flex max-w-xl flex-col items-center gap-4 text-center">
+                <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+                  Every route.{" "}
+                  <span className="text-[var(--accent)]">Verified.</span>
+                </h1>
+                <p className="m-0 text-sm text-muted-foreground">
+                  Ask about any product, supplier, or trade route. Maps, 3D models, duties, and reports print straight inside the chat as you ask for them.
+                </p>
+                <div className="mt-2 flex flex-wrap justify-center gap-2">
+                  {STARTER_PROMPTS.map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => onAsk(prompt)}
+                      className="rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer text-left"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              turns.map((turn) => (
+                <div key={turn.id} className="chat-turn-optimized flex flex-col gap-3">
+                  {/* User Message */}
+                  <div className="flex justify-end">
+                    <div className="max-w-[88%] sm:max-w-[78%] rounded-2xl rounded-br-sm border border-border bg-card px-4 py-2.5 text-sm text-foreground shadow-xs">
+                      {turn.uploadedFiles && turn.uploadedFiles.length > 0 && (
+                        <div className="mb-2 flex flex-wrap gap-1.5">
+                          {turn.uploadedFiles.map((f) => (
+                            <span
+                              key={f.name}
+                              className="inline-flex items-center rounded-md border border-border bg-secondary px-2 py-0.5 font-mono-code text-xs text-foreground"
+                            >
+                              {f.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="m-0 leading-relaxed">{turn.userText}</p>
+                    </div>
+                  </div>
+
+                  {/* Assistant Prose + Inline Components */}
+                  <div className="flex flex-col gap-3 min-w-0">
+                    {turn.answer && (
+                      <div className="text-sm leading-relaxed text-foreground">
+                        <RichAnswerText text={turn.answer} />
+                      </div>
+                    )}
+                    {turn.streaming && !turn.answer && (
+                      <div className="text-xs text-muted-foreground">Researching...</div>
+                    )}
+                    {turn.visual && <VisualBlockView block={turn.visual} />}
+                    {turn.agentUi && (
+                      <ChatVisualWidgets
+                        agentUi={turn.agentUi}
+                        sources={turn.sources}
+                        answerText={turn.answer}
+                        tone={tone}
+                        hasSources={Boolean(turn.sources?.length)}
+                        hasActiveProduct={selectedProducts.length > 0}
+                        streaming={turn.streaming}
+                        onNavigateAction={(action) => {
+                          if (action === "export") onOpenReport();
+                          else if (action === "globe" || action === "walk") onEmitWidget("globe");
+                          else if (action === "blueprint") onEmitWidget("blueprint");
+                          else onEmitWidget("risk");
+                        }}
+                      />
+                    )}
+                    {turn.choices && turn.choices.length > 0 && (
+                      <A2UIChoiceDeck
+                        choices={turn.choices}
+                        onLoadInBlueprint={onLoadChoiceInBlueprint}
+                        onDeepDive={onDeepDiveChoice}
+                      />
+                    )}
+                    {turn.inlineWidget && (
+                      <InlineChatComponentCard
+                        turnId={turn.id}
+                        kind={turn.inlineWidget}
+                        tone={tone}
+                        is3dActive={active3dTurnId === turn.id}
+                        onActivate3d={() => setActive3dTurnId(turn.id)}
+                        onDeactivate3d={() =>
+                          setActive3dTurnId((prev) => (prev === turn.id ? null : prev))
+                        }
+                        atlas={atlas}
+                        byId={byId}
+                        metricsById={metricsById}
+                        routeStops={routeStops}
+                        previewStops={previewStops}
+                        selectedProducts={selectedProducts}
+                        supplyChain={supplyChain}
+                        supplyLoading={supplyLoading}
+                        analytics={analytics}
+                        corridorForecasts={corridorForecasts}
+                        hubOverrides={hubOverrides}
+                        hasUploadedDocs={hasUploadedDocs}
+                        uploadingFiles={uploadingFiles}
+                        lastIngestResult={lastIngestResult}
+                        onSelectLocation={onSelectLocation}
+                        onOverridePartHub={onOverridePartHub}
+                        onDropHubOnRoute={onDropHubOnRoute}
+                        onPreviewRoute={onPreviewRoute}
+                        onUploadFiles={onUploadFiles}
+                        onOpenUploads={() => onEmitWidget("uploads")}
+                        onAskRule={onAsk}
+                        onOpenReport={onOpenReport}
+                      />
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Sticky Quiet Bottom Composer */}
+        <div className="border-t border-border bg-background/95 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-2">
+            {/* Compact On-Demand Component Triggers */}
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-0.5 whitespace-nowrap">
+              <button
+                type="button"
+                onClick={() => onEmitWidget("globe")}
+                className="shrink-0 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+              >
+                <span className="sm:hidden">Globe</span>
+                <span className="hidden sm:inline">Route globe</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onEmitWidget("blueprint")}
+                className="shrink-0 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+              >
+                <span className="sm:hidden">Blueprint</span>
+                <span className="hidden sm:inline">3D blueprint</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onEmitWidget("graph")}
+                className="shrink-0 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+              >
+                <span className="sm:hidden">Graph</span>
+                <span className="hidden sm:inline">3D supply graph</span>
+              </button>
+
+              <div ref={moreRef} className="relative shrink-0">
+                <button
+                  type="button"
+                  aria-expanded={moreOpen}
+                  onClick={() => setMoreOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  <span className="sm:hidden">More</span>
+                  <span className="hidden sm:inline">More views</span>
+                  <ChevronDown size={12} />
+                </button>
+                {moreOpen && (
+                  <div
+                    role="menu"
+                    className="fixed bottom-28 left-4 z-40 w-64 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl sm:absolute sm:bottom-9 sm:left-0"
+                  >
+                    {MORE_WIDGET_ORDER.map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          onEmitWidget(kind);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground hover:bg-secondary cursor-pointer border-0 bg-transparent"
+                      >
+                        <span>{INLINE_WIDGET_META[kind].label}</span>
+                        <span className="text-muted-foreground font-normal">
+                          {INLINE_WIDGET_META[kind].shortDesc}
+                        </span>
+                      </button>
+                    ))}
+                    <div className="my-1 border-t border-border" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenReport();
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-[var(--accent)] hover:bg-secondary cursor-pointer border-0 bg-transparent"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <FileDown size={13} />
+                        <span>Printable PDF report</span>
+                      </span>
+                      <span className="text-muted-foreground font-normal">With map</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Prompt Input */}
+            <form
+              onSubmit={handleSubmit}
+              className="flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 pl-2 shadow-xs focus-within:border-[var(--line-strong)]"
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={handlePickFiles}
+              />
+              <button
+                type="button"
+                aria-label="Upload parts list or certificate"
+                disabled={uploadingFiles}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-40"
+              >
+                <Paperclip size={16} />
+              </button>
+              <input
+                type="text"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                placeholder="Ask about a product, parts, globe, duties, or upload..."
+                className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Send message"
+                disabled={!draft.trim() || busyQuery}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              >
+                <ArrowUp size={16} />
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -39,6 +39,12 @@ const indexRoute = createRoute({
   component: EmptyPageOutlet,
 });
 
+const chatRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/chat",
+  component: EmptyPageOutlet,
+});
+
 const globeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/globe",
@@ -71,6 +77,7 @@ const vrRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   indexRoute,
+  chatRoute,
   globeRoute,
   blueprintRoute,
   graphRoute,
