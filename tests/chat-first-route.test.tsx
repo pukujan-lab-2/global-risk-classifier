@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isChatFirstPath, pathToSpatialView, spatialViewToPath } from "../src/routeUtils.js";
 import { detectInlineWidgetKind } from "../src/components/chatFirst/widgetMeta.js";
 import { ZoomableRouteMap } from "../src/components/chatFirst/ZoomableRouteMap.js";
+import { RichAnswerText } from "../src/components/RichAnswerText.js";
 import { JURISDICTION_ATLAS } from "../server/catalog.js";
 
 describe("Chat-First separate route & inline widgets", () => {
@@ -52,5 +53,21 @@ describe("Chat-First separate route & inline widgets", () => {
     expect(routeHtml).toContain("China");
     expect(routeHtml).toContain("Zoom in map");
     expect(routeHtml).not.toContain("NaN");
+  });
+
+  it("renders RichAnswerText with readable high-contrast tokens for both Clarity and Telemetry", () => {
+    const sample =
+      "## Summary\n\n**Key rule:** Check `UL 2849` on [CPSC](https://cpsc.gov).\n\n- First item";
+
+    const clarityHtml = renderToStaticMarkup(<RichAnswerText text={sample} tone="clarity" />);
+    expect(clarityHtml).toContain("#0F172A");
+    expect(clarityHtml).toContain("#1E293B");
+    expect(clarityHtml).toContain("#15368A");
+    expect(clarityHtml).not.toContain("#C4D7E6");
+    expect(clarityHtml).not.toContain("#EBF4FA");
+
+    const telemetryHtml = renderToStaticMarkup(<RichAnswerText text={sample} tone="telemetry" />);
+    expect(telemetryHtml).toContain("#EBF4FA");
+    expect(telemetryHtml).toContain("#C4D7E6");
   });
 });
