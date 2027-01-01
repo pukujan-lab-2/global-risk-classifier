@@ -5,7 +5,7 @@ export type AppRoutePath = "/" | "/chat" | "/globe" | "/blueprint" | "/graph" | 
 
 export function isChatFirstPath(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, "") || "/";
-  return clean === "/chat";
+  return clean === "/" || clean === "/chat";
 }
 
 export const VALID_SCORE_DOMAINS: readonly ScoreDomain[] = [
@@ -118,5 +118,5 @@ export function spatialViewToPath(
   if (workspace === "globe") return "/globe";
   if (workspace === "blueprint") return "/blueprint";
   if (workspace === "graph") return "/graph";
-  return "/";
+  return "/analytics";
 }

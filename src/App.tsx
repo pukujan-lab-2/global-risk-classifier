@@ -409,6 +409,7 @@ export default function App() {
   });
   const { workspace, overviewOpen } = pathToSpatialView(pathname);
   const isChatFirst = isChatFirstPath(pathname);
+  const chatPath: AppRoutePath = pathname.replace(/\/+$/, "") === "/chat" ? "/chat" : "/";
 
   const [machineState, send] = useMachine(appMachine);
   const {
@@ -450,7 +451,7 @@ export default function App() {
 
   const handleSwitchVersion = (target: "chat" | "classic") => {
     void navigate({
-      to: target === "chat" ? "/chat" : "/",
+      to: target === "chat" ? "/" : "/analytics",
       search: (prev) => prev,
     });
   };
@@ -511,7 +512,7 @@ export default function App() {
 
   const syncUrlSession = (sid: string | null, clearProductFocus = true) => {
     const targetPath: AppRoutePath = isChatFirst
-      ? "/chat"
+      ? chatPath
       : (spatialViewToPath(workspace, overviewOpen) as AppRoutePath);
     void navigate({
       to: targetPath,
@@ -535,7 +536,7 @@ export default function App() {
       to:
         targetPath ??
         (isChatFirst
-          ? "/chat"
+          ? chatPath
           : (spatialViewToPath(workspace, overviewOpen) as AppRoutePath)),
       search: (prev) => {
         if (!prev.category && !prev.product) return prev;
@@ -1482,7 +1483,7 @@ export default function App() {
           if (nextProducts) {
             clearUrlProductFocus(
               isChatFirst
-                ? "/chat"
+                ? chatPath
                 : nextVrRoom === true
                   ? "/vr"
                   : nextWorkspace

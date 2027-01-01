@@ -12,16 +12,18 @@ import { InlineChatComponentCard } from "../src/components/chatFirst/InlineChatC
 import { JURISDICTION_ATLAS } from "../server/catalog.js";
 
 describe("Chat-First separate route & inline widgets", () => {
-  it("isolates /chat from all classic routes", () => {
+  it("defaults / and /chat to Chat View while keeping classic routes separate", () => {
+    expect(isChatFirstPath("/")).toBe(true);
     expect(isChatFirstPath("/chat")).toBe(true);
     expect(isChatFirstPath("/chat/")).toBe(true);
-    expect(isChatFirstPath("/")).toBe(false);
+    expect(isChatFirstPath("/analytics")).toBe(false);
     expect(isChatFirstPath("/globe")).toBe(false);
     expect(isChatFirstPath("/blueprint")).toBe(false);
     expect(isChatFirstPath("/graph")).toBe(false);
     expect(isChatFirstPath("/vr")).toBe(false);
     expect(pathToSpatialView("/globe").workspace).toBe("globe");
-    expect(spatialViewToPath("analytics", false)).toBe("/");
+    expect(pathToSpatialView("/analytics").workspace).toBe("analytics");
+    expect(spatialViewToPath("analytics", false)).toBe("/analytics");
   });
 
   it("maps explicit show/open requests to inline chat components without auto-opening normal questions", () => {
