@@ -965,3 +965,67 @@ nav.workshop-menu button {border-radius: 99px}
   content-visibility: auto;
   contain-intrinsic-size: 280px;
 }
+
+/* Focus Mode modal enter / exit & return-to-chat highlight animations */
+@keyframes focusOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes focusOverlayOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes focusModalIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes focusModalOut {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -46%) scale(0.93);
+  }
+}
+@keyframes chatReturnFlash {
+  0% {
+    box-shadow: 0 0 0 3px var(--line-strong);
+  }
+  100% {
+    box-shadow: 0 0 0 0px transparent;
+  }
+}
+
+[data-focus-overlay="true"][data-state="open"] {
+  animation: focusOverlayIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+[data-focus-overlay="true"][data-state="closed"] {
+  animation: focusOverlayOut 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+[data-focus-content="true"][data-state="open"] {
+  animation: focusModalIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+[data-focus-content="true"][data-state="closed"] {
+  animation: focusModalOut 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.chat-return-flash {
+  animation: chatReturnFlash 950ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-focus-overlay="true"][data-state="open"],
+  [data-focus-overlay="true"][data-state="closed"],
+  [data-focus-content="true"][data-state="open"],
+  [data-focus-content="true"][data-state="closed"],
+  .chat-return-flash {
+    animation: none !important;
+  }
+}

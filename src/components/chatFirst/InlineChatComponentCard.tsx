@@ -143,8 +143,21 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
   const [selectedPart, setSelectedPart] = useState<ComponentOriginItem | null>(null);
   const [selectedPartTab, setSelectedPartTab] = useState<"parts" | "assembly">("parts");
   const [selectedNode, setSelectedNode] = useState<EmbeddedGraphNode | null>(null);
+  const [detailFlashKey, setDetailFlashKey] = useState(0);
   const [inView, setInView] = useState(true);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const detailCardRef = useRef<HTMLDivElement | null>(null);
+
+  const exitFocusToChat = (action: () => void, mode: "chat" | "detail") => {
+    setExpanded(false);
+    action();
+    if (mode === "detail") {
+      setDetailFlashKey((k) => k + 1);
+      window.setTimeout(() => {
+        detailCardRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 160);
+    }
+  };
 
   useEffect(() => {
     setSelectedPart(null);
@@ -197,6 +210,14 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
 
   const renderInteractive3d = (isFullscreen: boolean) => {
     const paused = !isFullscreen && !inView;
+    const handleLocation = (loc: JurisdictionSummary) => {
+      if (isFullscreen) exitFocusToChat(() => onSelectLocation(loc), "chat");
+      else onSelectLocation(loc);
+    };
+    const handleAsk = (q: string) => {
+      if (isFullscreen) exitFocusToChat(() => onAskRule(q), "chat");
+      else onAskRule(q);
+    };
     if (kind === "globe") {
       return (
         <GlobeCanvas
@@ -208,7 +229,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           metricsById={metricsById}
           shift="none"
           paused={paused}
-          onSelectLocation={onSelectLocation}
+          onSelectLocation={handleLocation}
         />
       );
     }
@@ -224,13 +245,21 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           hubOverrides={hubOverrides}
           closeInspectorSeq={closeInspectorSeq}
           onInlineSelectPart={(comp, tab) => {
-            setSelectedPart(comp);
-            setSelectedPartTab(tab);
+            if (isFullscreen) {
+              if (!comp) return;
+              exitFocusToChat(() => {
+                setSelectedPart(comp);
+                setSelectedPartTab(tab);
+              }, "detail");
+            } else {
+              setSelectedPart(comp);
+              setSelectedPartTab(tab);
+            }
           }}
           onOverridePartHub={onOverridePartHub}
           onLocateOrigin={(id) => {
             const loc = byId.get(id);
-            if (loc) onSelectLocation(loc);
+            if (loc) handleLocation(loc);
           }}
           onPreviewAlternateOrigin={(altOriginId) => {
             const nonOrigins = routeStops.filter((s) => s.role !== "origin" && s.id !== altOriginId);
@@ -239,7 +268,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
               ...(nonOrigins.length > 0 ? nonOrigins : [{ id: "nyc", role: "sell" as const }]),
             ]);
           }}
-          onAskAboutPart={onAskRule}
+          onAskAboutPart={handleAsk}
         />
       );
     }
@@ -258,14 +287,21 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           paused={paused}
           hubOverrides={hubOverrides}
           closeInspectorSeq={closeInspectorSeq}
-          onInlineSelectNode={(node) => setSelectedNode(node)}
+          onInlineSelectNode={(node) => {
+            if (isFullscreen) {
+              if (!node) return;
+              exitFocusToChat(() => setSelectedNode(node), "detail");
+            } else {
+              setSelectedNode(node);
+            }
+          }}
           onOverridePartHub={onOverridePartHub}
           onDropHubOnRoute={onDropHubOnRoute}
           onLocateOrigin={(id) => {
             const loc = byId.get(id);
-            if (loc) onSelectLocation(loc);
+            if (loc) handleLocation(loc);
           }}
-          onAskAboutNode={onAskRule}
+          onAskAboutNode={handleAsk}
         />
       );
     }
@@ -298,8 +334,8 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           ) : (
             <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
           )}
-          <span className="whitespace-nowrap sm:truncate text-sm font-semibold text-foreground">{meta.label}</span>
-          <span className="hidden sm:inline truncate font-mono-code text-xs text-muted-foreground">
+          <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-foreground">{meta.label}</span>
+          <span className="hidden sm:inline min-w-0 truncate font-mono-code text-xs text-muted-foreground">
             {selectedProducts.length > 0 ? selectedProducts.map((p) => p.name).join(" · ") : meta.shortDesc}
           </span>
         </button>
@@ -472,7 +508,13 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                 {renderInteractive3d(false)}
               </InteractiveZoomFrame>
               {selectedPart && selectedPartTab === "parts" && (
-                <div className="mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2.5">
+                <div
+                  key={`part-${selectedPart.id}-${detailFlashKey}`}
+                  ref={detailCardRef}
+                  className={`mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2.5 ${
+                    detailFlashKey > 0 ? "chat-return-flash" : ""
+                  }`}
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h4 className="m-0 text-sm font-semibold text-foreground">
@@ -556,7 +598,13 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                 </div>
               )}
               {selectedPartTab === "assembly" && selectedPart && (
-                <div className="mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2">
+                <div
+                  key={`asm-${detailFlashKey}`}
+                  ref={detailCardRef}
+                  className={`mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2 ${
+                    detailFlashKey > 0 ? "chat-return-flash" : ""
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-2">
                     <h4 className="m-0 text-sm font-semibold text-foreground">
                       Assembly Steps ({assemblySteps.length})
@@ -587,140 +635,171 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                 </div>
               )}
             </div>
+          ) : supplyLoading ? (
+            <p className="m-0 rounded-lg border border-border bg-background p-4 text-xs text-muted-foreground">
+              Loading live component breakdown...
+            </p>
           ) : supplyChain && supplyChain.components.length > 0 ? (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {supplyChain.components.map((comp) => (
-                <button
-                  key={comp.id}
-                  type="button"
-                  onClick={() =>
-                    onAskRule(
-                      `Explain sourcing, tariffs, and compliance rules for ${comp.component} (${comp.primaryOriginName})`
-                    )
-                  }
-                  className="rounded-lg border border-border bg-background p-3 text-left hover:bg-secondary cursor-pointer transition-colors"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-foreground">{comp.component}</span>
-                    <span className="font-mono-code text-xs text-muted-foreground">
-                      {comp.primaryTariffPct !== undefined ? `${comp.primaryTariffPct}%` : "TBD"}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-xs text-muted-foreground">
-                    {comp.primaryOriginName}
-                    {comp.hs6Code ? ` · ${comp.hs6Code}` : ""}
-                  </div>
-                </button>
-              ))}
+              {supplyChain.components.map((comp) => {
+                const ov = hubOverrides[comp.id];
+                const originLabel = ov ? `${ov.hubName} (Override)` : comp.primaryOriginName;
+                const tariffLabel = ov
+                  ? `~${ov.tariffPct}%`
+                  : comp.primaryTariffPct !== undefined
+                    ? `${comp.primaryTariffPct}%`
+                    : "TBD";
+                return (
+                  <button
+                    key={comp.id}
+                    type="button"
+                    onClick={() =>
+                      onAskRule(
+                        `Explain sourcing, tariffs, and compliance rules for ${comp.component} (${ov?.hubName ?? comp.primaryOriginName})`
+                      )
+                    }
+                    className="rounded-lg border border-border bg-background p-3 text-left hover:bg-secondary cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">{comp.component}</span>
+                      <span className="font-mono-code text-xs text-muted-foreground">
+                        {tariffLabel}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {originLabel}
+                      {comp.hs6Code ? ` · ${comp.hs6Code}` : ""}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <p className="m-0 rounded-lg border border-border bg-background p-4 text-xs text-muted-foreground">
-              {supplyLoading
-                ? "Loading live component breakdown..."
-                : "No product blueprint loaded yet. Ask about a product or upload a parts list to generate parts."}
+              No product blueprint loaded yet. Ask about a product or upload a parts list to generate parts.
             </p>
           ))}
 
-        {kind === "graph" &&
-          (is3dActive ? (
-            <div>
+        {kind === "graph" && (
+          <div>
+            {is3dActive ? (
               <InteractiveZoomFrame scale={scale3d}>
                 {renderInteractive3d(false)}
               </InteractiveZoomFrame>
-              {selectedNode && (
-                <div className="mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <h4 className="m-0 text-sm font-semibold text-foreground">
-                        {selectedNode.label}
-                      </h4>
-                      <span className="mt-0.5 inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                        {selectedNode.roleLabel ?? selectedNode.kind}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="Close node details"
-                      onClick={() => {
-                        setSelectedNode(null);
-                        setCloseInspectorSeq((n) => n + 1);
-                      }}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-                    >
-                      <X size={13} />
-                    </button>
+            ) : supplyChain && supplyChain.components.length > 0 ? (
+              <div className="h-[400px] sm:h-[440px] w-full overflow-hidden rounded-[10px] border border-border">
+                <MultiChain2DGraph
+                  supplyChain={supplyChain}
+                  routeStops={routeStops}
+                  byId={byId}
+                  metricsById={metricsById}
+                  hubOverrides={hubOverrides}
+                  compact
+                  tone={tone}
+                  onSelectNodeAsk={onAskRule}
+                  onFocusNode={(picked) => {
+                    const comp = supplyChain.components.find((c) => c.id === picked.id);
+                    setSelectedNode({
+                      id: picked.id,
+                      label: picked.label,
+                      kind: "component",
+                      originId: picked.originId,
+                      tariffPct: comp?.primaryTariffPct,
+                      note: comp?.differenceSummary ?? comp?.shareNote,
+                      risk: comp ? `${comp.rawMaterials.length} raw inputs` : undefined,
+                    });
+                    setDetailFlashKey((k) => k + 1);
+                  }}
+                  onLocateOrigin={(id) => {
+                    const loc = byId.get(id);
+                    if (loc) onSelectLocation(loc);
+                  }}
+                />
+              </div>
+            ) : (
+              <p className="m-0 rounded-lg border border-border bg-background p-4 text-xs text-muted-foreground">
+                {supplyLoading
+                  ? "Loading supply network..."
+                  : "Ask about a product and route first to render the 5-stage supply network."}
+              </p>
+            )}
+            {selectedNode && (
+              <div
+                key={`node-${selectedNode.id}-${detailFlashKey}`}
+                ref={detailCardRef}
+                className={`mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2 ${
+                  detailFlashKey > 0 ? "chat-return-flash" : ""
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h4 className="m-0 text-sm font-semibold text-foreground">
+                      {selectedNode.label}
+                    </h4>
+                    <span className="mt-0.5 inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      {selectedNode.roleLabel ?? selectedNode.kind}
+                    </span>
                   </div>
-                  {(selectedNode.score != null || selectedNode.tariffPct != null || selectedNode.risk) && (
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      {selectedNode.score != null && (
-                        <div className="rounded-md border border-border bg-card p-2.5">
-                          <div className="text-[11px] text-muted-foreground">Hub score</div>
-                          <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
-                            {selectedNode.score}/100
-                          </div>
-                        </div>
-                      )}
-                      {selectedNode.tariffPct != null && (
-                        <div className="rounded-md border border-border bg-card p-2.5">
-                          <div className="text-[11px] text-muted-foreground">Est. tariff</div>
-                          <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
-                            ~{selectedNode.tariffPct}%
-                          </div>
-                        </div>
-                      )}
-                      {selectedNode.risk && (
-                        <div className="rounded-md border border-border bg-card p-2.5">
-                          <div className="text-[11px] text-muted-foreground">Risk / inputs</div>
-                          <div className="mt-0.5 text-xs font-semibold text-foreground">
-                            {selectedNode.risk}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {selectedNode.note && (
-                    <p className="m-0 text-xs leading-relaxed text-muted-foreground">
-                      {selectedNode.note}
-                    </p>
-                  )}
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onAskRule(`Explain supply chain risk and rules for ${selectedNode.label}`)
-                      }
-                      className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
-                    >
-                      Ask about this node
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close node details"
+                    onClick={() => {
+                      setSelectedNode(null);
+                      setCloseInspectorSeq((n) => n + 1);
+                    }}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                  >
+                    <X size={13} />
+                  </button>
                 </div>
-              )}
-            </div>
-          ) : supplyChain && supplyChain.components.length > 0 ? (
-            <div className="h-[400px] sm:h-[440px] w-full overflow-hidden rounded-[10px] border border-border">
-              <MultiChain2DGraph
-                supplyChain={supplyChain}
-                routeStops={routeStops}
-                byId={byId}
-                metricsById={metricsById}
-                hubOverrides={hubOverrides}
-                compact
-                tone={tone}
-                onSelectNodeAsk={onAskRule}
-                onLocateOrigin={(id) => {
-                  const loc = byId.get(id);
-                  if (loc) onSelectLocation(loc);
-                }}
-              />
-            </div>
-          ) : (
-            <p className="m-0 rounded-lg border border-border bg-background p-4 text-xs text-muted-foreground">
-              {supplyLoading
-                ? "Loading supply network..."
-                : "Ask about a product and route first to render the 5-stage supply network."}
-            </p>
-          ))}
+                {(selectedNode.score != null || selectedNode.tariffPct != null || selectedNode.risk) && (
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {selectedNode.score != null && (
+                      <div className="rounded-md border border-border bg-card p-2.5">
+                        <div className="text-[11px] text-muted-foreground">Hub score</div>
+                        <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
+                          {selectedNode.score}/100
+                        </div>
+                      </div>
+                    )}
+                    {selectedNode.tariffPct != null && (
+                      <div className="rounded-md border border-border bg-card p-2.5">
+                        <div className="text-[11px] text-muted-foreground">Est. tariff</div>
+                        <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
+                          ~{selectedNode.tariffPct}%
+                        </div>
+                      </div>
+                    )}
+                    {selectedNode.risk && (
+                      <div className="rounded-md border border-border bg-card p-2.5">
+                        <div className="text-[11px] text-muted-foreground">Risk / inputs</div>
+                        <div className="mt-0.5 text-xs font-semibold text-foreground">
+                          {selectedNode.risk}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {selectedNode.note && (
+                  <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                    {selectedNode.note}
+                  </p>
+                )}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onAskRule(`Explain supply chain risk and rules for ${selectedNode.label}`)
+                    }
+                    className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
+                  >
+                    Ask about this node
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {kind === "suppliers" && (
           <SuppliersView
@@ -790,7 +869,9 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                 byId={byId}
                 previewStops={previewStops}
                 tone={tone}
-                onSelectLocation={onSelectLocation}
+                onSelectLocation={(loc) =>
+                  exitFocusToChat(() => onSelectLocation(loc), "chat")
+                }
               />
             ) : kind === "graph" && !is3dActive && supplyChain && supplyChain.components.length > 0 ? (
               <div className="h-full min-h-[420px] w-full">
@@ -801,13 +882,26 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                   metricsById={metricsById}
                   hubOverrides={hubOverrides}
                   tone={tone}
-                  onSelectNodeAsk={(q) => {
-                    setExpanded(false);
-                    onAskRule(q);
+                  onSelectNodeAsk={(q) =>
+                    exitFocusToChat(() => onAskRule(q), "chat")
+                  }
+                  onFocusNode={(picked) => {
+                    const comp = supplyChain.components.find((c) => c.id === picked.id);
+                    exitFocusToChat(() => {
+                      setSelectedNode({
+                        id: picked.id,
+                        label: picked.label,
+                        kind: "component",
+                        originId: picked.originId,
+                        tariffPct: comp?.primaryTariffPct,
+                        note: comp?.differenceSummary ?? comp?.shareNote,
+                        risk: comp ? `${comp.rawMaterials.length} raw inputs` : undefined,
+                      });
+                    }, "detail");
                   }}
                   onLocateOrigin={(id) => {
                     const loc = byId.get(id);
-                    if (loc) onSelectLocation(loc);
+                    if (loc) exitFocusToChat(() => onSelectLocation(loc), "chat");
                   }}
                 />
               </div>
@@ -831,7 +925,20 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                 {kind === "blueprint" && supplyChain && supplyChain.components.length > 0 && (
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {supplyChain.components.map((comp) => (
-                      <div key={comp.id} className="rounded-lg border border-border bg-background p-3">
+                      <button
+                        key={comp.id}
+                        type="button"
+                        onClick={() =>
+                          exitFocusToChat(
+                            () =>
+                              onAskRule(
+                                `Explain sourcing, tariffs, and compliance rules for ${comp.component} (${comp.primaryOriginName})`
+                              ),
+                            "chat"
+                          )
+                        }
+                        className="rounded-lg border border-border bg-background p-3 text-left hover:bg-secondary cursor-pointer transition-colors"
+                      >
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-sm font-semibold text-foreground">{comp.component}</span>
                           <span className="font-mono-code text-xs text-muted-foreground">
@@ -842,7 +949,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
                           {comp.primaryOriginName}
                           {comp.hs6Code ? ` · ${comp.hs6Code}` : ""}
                         </div>
-                      </div>
+                      </button>
                     ))}
                   </div>
                 )}

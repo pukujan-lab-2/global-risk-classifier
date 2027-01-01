@@ -39,6 +39,21 @@ function normalizeCompare(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
+function checklistActionLabel(
+  action: ChatQuickAction,
+  title: string,
+  detail?: string
+): string {
+  if (action !== "hub") return ACTION_META[action].label;
+  const text = `${title} ${detail ?? ""}`;
+  if (/upload|supplier\s+doc|certificate\s+file|bom/i.test(text)) return "Upload Docs";
+  if (/hts|tariff|duty|duties|301|classification/i.test(text)) return "Trade & Duties";
+  if (/ruling|ul\s*\d|cert|standard|law|cpsc/i.test(text)) return "Customs Rulings";
+  if (/supplier|sanction|uflpa|forced|factory/i.test(text)) return "Suppliers";
+  if (/port|ship|freight|logistic|corridor/i.test(text)) return "Logistics";
+  return ACTION_META[action].label;
+}
+
 export function ChatVisualWidgets({
   agentUi,
   sources = [],
@@ -47,6 +62,7 @@ export function ChatVisualWidgets({
   hasSources = false,
   hasActiveProduct = false,
   streaming = false,
+  activeAction = null,
   onNavigateAction,
 }: {
   agentUi?: AgentUiPayload | null;
@@ -56,7 +72,11 @@ export function ChatVisualWidgets({
   hasSources?: boolean;
   hasActiveProduct?: boolean;
   streaming?: boolean;
-  onNavigateAction?: (action: ChatQuickAction) => void;
+  activeAction?: ChatQuickAction | null;
+  onNavigateAction?: (
+    action: ChatQuickAction,
+    context?: { title?: string; detail?: string }
+  ) => void;
 }) {
   const isClarity = tone === "clarity";
   const [openSections, setOpenSections] = useState<Record<MiniDrawerKey, boolean>>({
@@ -489,14 +509,19 @@ export function ChatVisualWidgets({
                   {item.action && onNavigateAction && (
                     <button
                       type="button"
-                      onClick={() => onNavigateAction(item.action!)}
+                      onClick={() =>
+                        onNavigateAction(item.action!, {
+                          title: item.title,
+                          detail: item.detail,
+                        })
+                      }
                       className={`shrink-0 px-2 py-1 rounded-[6px] border text-[10.5px] font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                         isClarity
                           ? "border-[#DCE3EE] bg-[#F5F7FA] text-[#15368A] hover:border-[#15368A]"
                           : "border-[#78D5E3]/35 bg-[#081118] text-[#78D5E3] hover:border-[#78D5E3]"
                       }`}
                     >
-                      <span>{ACTION_META[item.action].label}</span>
+                      <span>{checklistActionLabel(item.action, item.title, item.detail)}</span>
                       <ArrowUpRight size={10} />
                     </button>
                   )}
@@ -557,13 +582,19 @@ export function ChatVisualWidgets({
             {(["blueprint", "globe", "hub", "export"] as ChatQuickAction[]).map(
               (act) => {
                 const Icon = ACTION_META[act].icon;
+                const isActive = activeAction === act;
                 return (
                   <button
                     key={act}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => onNavigateAction(act)}
                     className={`px-2 py-1 rounded-[6px] border text-[10.5px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
-                      isClarity
+                      isActive
+                        ? isClarity
+                          ? "border-[#15368A] bg-[#EEF2F7] text-[#15368A]"
+                          : "border-[#78D5E3] bg-[#78D5E3]/15 text-[#78D5E3]"
+                        : isClarity
                         ? "border-[#DCE3EE] bg-[#FFFFFF] text-[#334155] hover:border-[#15368A] hover:text-[#15368A]"
                         : "border-[#1E2936] bg-[#0D1620] text-[#94A3B8] hover:border-[#78D5E3]/60 hover:text-[#78D5E3]"
                     }`}
