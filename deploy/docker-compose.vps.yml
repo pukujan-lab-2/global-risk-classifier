@@ -16,6 +16,8 @@ services:
       PORT: "8080"
       NODE_ENV: "production"
       NODE_OPTIONS: "--max-old-space-size=1024"
+      ENABLE_PREFETCH_SCHEDULER: "true"
+      ENABLE_ELT_SCHEDULER: "true"
     ports:
       - 127.0.0.1:18101:8080
     networks: [default]

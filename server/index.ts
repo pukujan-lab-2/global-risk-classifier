@@ -65,10 +65,12 @@ import {
   inferProductsFromQuestion,
   inferStopsFromQuestion,
   isGenericNonProductName,
+  needsLiveNewsLookup,
   normalizeRouteStops,
   orderStopsForGraphWalk,
   retrieveRerankedRagChunks,
   runColdStartWebLookup,
+  runLiveNewsLookup,
   type HydratedColdStartSnippet,
 } from "./knowledgeGuide.js";
 import {
@@ -1848,14 +1850,28 @@ app.post("/api/chat/ask", async (req, res) => {
     products: effectiveProducts,
     stops: normalizedStops,
   });
-  const liveSnippets: HydratedColdStartSnippet[] =
+  const shouldRunAskNews =
+    process.env.NODE_ENV !== "test" && needsLiveNewsLookup(question, history);
+  const [askColdStartSnippets, askNewsSnippets] = await Promise.all([
     hasCustomProduct || hasUnreviewedStop || ragResult.chunks.length === 0
-      ? await runColdStartWebLookup({
+      ? runColdStartWebLookup({
           products: effectiveProducts,
           roleStops: preliminaryBaseline.roleStops,
           question,
         })
-      : [];
+      : Promise.resolve<HydratedColdStartSnippet[]>([]),
+    shouldRunAskNews
+      ? runLiveNewsLookup({ question, history, stops: normalizedStops })
+      : Promise.resolve<HydratedColdStartSnippet[]>([]),
+  ]);
+  const liveSnippets: HydratedColdStartSnippet[] = [];
+  const seenAskSnippetUrls = new Set<string>();
+  for (const snip of [...askNewsSnippets, ...askColdStartSnippets]) {
+    if (!snip.url || seenAskSnippetUrls.has(snip.url)) continue;
+    seenAskSnippetUrls.add(snip.url);
+    liveSnippets.push(snip);
+  }
+  const hasLiveNews = askNewsSnippets.length > 0;
   const liveWebUsed = liveSnippets.length > 0;
   const ragUsed = ragResult.ragUsed;
   const ragChunks = ragResult.chunks;
@@ -1919,17 +1935,23 @@ app.post("/api/chat/ask", async (req, res) => {
     ? [
         "",
         "[Live web preview]",
-        "Freshly fetched official source snippets for this custom product or unreviewed stop (cite cleanly as preliminary context without overstating formal approval):",
+        "Freshly fetched live web and news snippets (clearly distinguish 'Live News' reporting from verified official government rules):",
         ...liveSnippets.map(
-          (s, idx) => `${idx + 1}. ${s.title} (${s.url}) — ${s.snippet}`
+          (s, idx) => `${idx + 1}. [${s.source}] ${s.title} (${s.url}) — ${s.snippet}`
         ),
-      ].join("\n")
+        hasLiveNews
+          ? "Live breaking news headlines fetched right now are listed above (labeled 'Live News'). Use them directly to answer current-event questions accurately with dates and outlets, connect them to shipping lanes, chokepoints, tariffs, or sanctions where relevant, and NEVER claim you lack live news access when live news snippets are present above. Clearly distinguish live news reporting from verified official government rules."
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
     : "";
 
   const audienceMode: "friendly" | "technical" =
     req.body?.audienceMode === "technical" ? "technical" : "friendly";
   const systemPrompt = [
     "You are a calm, deeply knowledgeable global trade and product regulations guide.",
+    `Today's date: ${todayIsoDate()}.`,
     buildAudienceInstruction(audienceMode),
     "The user has set up:",
     `- Product(s): ${effectiveProducts.map((p) => p.name).join(", ")}`,
@@ -2264,14 +2286,28 @@ app.post("/api/chat/stream", async (req, res) => {
     products: effectiveProducts,
     stops: normalizedStops,
   });
-  const liveSnippets: HydratedColdStartSnippet[] =
+  const shouldRunNews =
+    process.env.NODE_ENV !== "test" && needsLiveNewsLookup(question, history);
+  const [coldStartSnippets, liveNewsSnippets] = await Promise.all([
     hasCustomProduct || hasUnreviewedStop || ragResult.chunks.length === 0
-      ? await runColdStartWebLookup({
+      ? runColdStartWebLookup({
           products: effectiveProducts,
           roleStops: preliminaryBaseline.roleStops,
           question,
         })
-      : [];
+      : Promise.resolve<HydratedColdStartSnippet[]>([]),
+    shouldRunNews
+      ? runLiveNewsLookup({ question, history, stops: normalizedStops })
+      : Promise.resolve<HydratedColdStartSnippet[]>([]),
+  ]);
+  const liveSnippets: HydratedColdStartSnippet[] = [];
+  const seenStreamSnippetUrls = new Set<string>();
+  for (const snip of [...liveNewsSnippets, ...coldStartSnippets]) {
+    if (!snip.url || seenStreamSnippetUrls.has(snip.url)) continue;
+    seenStreamSnippetUrls.add(snip.url);
+    liveSnippets.push(snip);
+  }
+  const hasLiveNews = liveNewsSnippets.length > 0;
   const liveWebUsed = liveSnippets.length > 0;
   const ragUsed = ragResult.ragUsed;
   const ragChunks = ragResult.chunks;
@@ -2353,6 +2389,7 @@ app.post("/api/chat/stream", async (req, res) => {
 
   const systemPrompt = [
     "You are a deeply knowledgeable global trade, hardware innovation, supply-chain strategy, and product regulations advisor inside a live 3D VR workspace.",
+    `Today's date: ${todayIsoDate()}.`,
     buildAudienceInstruction(audienceMode),
     `Active workspace state: screen=${spatialState.overviewOpen ? "360_vr_room" : spatialState.workspace ?? "globe"}, product=${effectiveProducts.length > 0 ? effectiveProducts.map((p) => p.name).join(", ") : "none yet — if suggesting an example, label it clearly as a starting example assumed (not your confirmed setup yet)"}, uploadedFilesAttached=${hasUploadedDocs ? "yes" : "no (NO suppliers or certificates uploaded — NEVER claim suppliers or certs were screened)"}, sales=${facts.salesChannel}${overrideSummary ? `, user live hub swaps=[${overrideSummary}]` : ""}.`,
     "",
@@ -2368,7 +2405,14 @@ app.post("/api/chat/stream", async (req, res) => {
       : "",
     ragContextBlock,
     liveWebUsed
-      ? `Live web snippets:\n${liveSnippets.map((s, i) => `${i + 1}. ${s.title} (${s.url}) — ${s.snippet}`).join("\n")}`
+      ? [
+          `Live web & news snippets:\n${liveSnippets.map((s, i) => `${i + 1}. [${s.source}] ${s.title} (${s.url}) — ${s.snippet}`).join("\n")}`,
+          hasLiveNews
+            ? "Live breaking news headlines fetched right now are listed above (labeled 'Live News'). Use them directly to answer current-event questions accurately with dates and outlets, connect them to shipping lanes, chokepoints, tariffs, or sanctions where relevant, and NEVER claim you lack live news access when live news snippets are present above. Clearly distinguish live news reporting from verified official government rules."
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
       : "",
     "",
     explainOnly

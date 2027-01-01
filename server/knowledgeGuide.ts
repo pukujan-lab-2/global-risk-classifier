@@ -953,16 +953,16 @@ export function buildVisualKnowledgeResponse(params: {
       }
     }
   }
-  for (const chunk of params.ragChunks ?? []) {
-    if (chunk.sourceUrl && !seenUrls.has(chunk.sourceUrl)) {
-      seenUrls.add(chunk.sourceUrl);
-      sources.push({ title: chunk.title, url: chunk.sourceUrl });
-    }
-  }
   for (const snip of params.liveSnippets ?? []) {
     if (snip.url && !seenUrls.has(snip.url)) {
       seenUrls.add(snip.url);
       sources.push({ title: snip.title, url: snip.url });
+    }
+  }
+  for (const chunk of params.ragChunks ?? []) {
+    if (chunk.sourceUrl && !seenUrls.has(chunk.sourceUrl)) {
+      seenUrls.add(chunk.sourceUrl);
+      sources.push({ title: chunk.title, url: chunk.sourceUrl });
     }
   }
 
@@ -1215,6 +1215,238 @@ export interface HydratedColdStartSnippet extends ColdStartSnippet {
  * and TinyFish official-portal search) driven by the caller's actual `question` + product + stops.
  * Hydrates full cleaned text on verified official hits for post-response OctoDB write-back. Never throws.
  */
+function decodeXmlEntities(raw: string): string {
+  return raw
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&amp;/g, "&")
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .trim();
+}
+
+const PURE_GREETING_RE = /^(?:hi|hello|hey|yo|sup|good\s+(?:morning|afternoon|evening)|thanks|thank\s+you|ok|okay|cool|got\s+it)[!.?\s]*$/i;
+
+const LIVE_NEWS_RECENCY_RE =
+  /\b(?:recent(?:ly)?|today|yesterday|this\s+week|last\s+week|few\s+days\s+ago|last\s+few\s+days|days?\s+ago|latest|breaking|currently|right\s+now|just\s+happened|news|headlines?|update|updates|2026|2027)\b/i;
+
+const LIVE_NEWS_EVENT_RE =
+  /\b(?:attack(?:ed|s|ing)?|airstrikes?|strikes?|war|conflict|blockade|embargo|sanctions?|seized|tankers?|straits?|canal|disrupt(?:ion|ed|ing)?|retaliation|tariff\s+hikes?|executive\s+orders?|missiles?|drone\s+strikes?|shipping\s+lanes?|chokepoints?|trade\s+routes?|corridors?|bomb(?:ed|ing)?|invad(?:e|ed|ing)|coup|protests?|shutdown|port\s+closure)\b/i;
+
+const FOLLOWUP_PRONOUN_RE =
+  /\b(?:it|that|this|they|them|recent|days?\s+ago|happened|update|related)\b/i;
+
+const NEWS_STOPWORDS = new Set([
+  "why", "did", "does", "what", "when", "where", "who", "how", "is", "are",
+  "was", "were", "the", "a", "an", "and", "or", "for", "with", "about", "into",
+  "from", "that", "this", "it", "its", "recent", "recently", "few", "days", "ago",
+  "last", "just", "happened", "related", "tell", "me", "know", "can", "you", "to",
+  "please", "really", "actually", "any", "new", "news", "headline", "headlines",
+]);
+
+export function needsLiveNewsLookup(
+  question: string,
+  history?: Array<{ role: string; content: string }>
+): boolean {
+  const q = question.trim();
+  if (!q || PURE_GREETING_RE.test(q)) return false;
+  if (LIVE_NEWS_RECENCY_RE.test(q) || LIVE_NEWS_EVENT_RE.test(q)) return true;
+
+  if (q.length <= 140 && FOLLOWUP_PRONOUN_RE.test(q) && Array.isArray(history) && history.length > 0) {
+    const prevUser = [...history].reverse().find((m) => m.role === "user" && m.content?.trim());
+    if (prevUser && (LIVE_NEWS_RECENCY_RE.test(prevUser.content) || LIVE_NEWS_EVENT_RE.test(prevUser.content))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function buildLiveNewsQuery(
+  question: string,
+  history?: Array<{ role: string; content: string }>
+): string {
+  const cleanTokens = (text: string) =>
+    text
+      .replace(/\bu\.s\.?\b/gi, "US")
+      .replace(/[^a-zA-Z0-9\s-]/g, " ")
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .map((t) => (t.toLowerCase() === "us" ? "US" : t))
+      .filter((t) => t.length >= 2 && (t === "US" || !NEWS_STOPWORDS.has(t.toLowerCase())));
+
+  const currentTokens = cleanTokens(question);
+  const needsContext =
+    question.trim().length <= 140 &&
+    FOLLOWUP_PRONOUN_RE.test(question) &&
+    Array.isArray(history) &&
+    history.length > 0;
+
+  let merged: string[] = [];
+  if (needsContext) {
+    const prevUser = [...history!].reverse().find((m) => m.role === "user" && m.content?.trim());
+    if (prevUser) {
+      merged.push(...cleanTokens(prevUser.content));
+    }
+  }
+  merged.push(...currentTokens);
+
+  const seen = new Set<string>();
+  const deduped: string[] = [];
+  for (const tok of merged) {
+    const key = tok.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(tok);
+  }
+  const joined = deduped.join(" ").trim();
+  const base = joined || question.trim();
+  if (base.length <= 120) return base;
+  return base.slice(0, 120).replace(/\s+\S*$/, "").trim();
+}
+
+export function parseGoogleNewsRss(xml: string, limit = 5): HydratedColdStartSnippet[] {
+  if (!xml || !xml.includes("<item>")) return [];
+  const items: HydratedColdStartSnippet[] = [];
+  const itemMatches = xml.matchAll(/<item>([\s\S]*?)<\/item>/gi);
+  for (const m of itemMatches) {
+    if (items.length >= limit) break;
+    const block = m[1] ?? "";
+    const rawTitle = block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "";
+    const rawLink = block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] ?? "";
+    const rawPubDate = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] ?? "";
+    const rawSource = block.match(/<source[^>]*>([\s\S]*?)<\/source>/i)?.[1] ?? "";
+
+    const cleanTitle = decodeXmlEntities(rawTitle).replace(/\s+-\s+[^-]+$/, "").trim() || decodeXmlEntities(rawTitle);
+    const url = decodeXmlEntities(rawLink);
+    const pubDate = decodeXmlEntities(rawPubDate);
+    const publisher = decodeXmlEntities(rawSource);
+    if (!cleanTitle || !url) continue;
+
+    const snippet = clipSnippet(
+      `${pubDate ? `[${pubDate}] ` : ""}${publisher ? `${publisher}: ` : ""}${cleanTitle}`,
+      380
+    );
+    items.push({
+      title: `Live News · ${cleanTitle}`,
+      url,
+      snippet,
+      fullText: snippet,
+      jurisdictionId: "global",
+      verifiedOfficial: false,
+      source: `Live News (${publisher || "News"})`,
+    });
+  }
+  return items;
+}
+
+export async function runLiveNewsLookup(params: {
+  question: string;
+  history?: Array<{ role: string; content: string }>;
+  stops?: RouteStop[];
+}): Promise<HydratedColdStartSnippet[]> {
+  const query = buildLiveNewsQuery(params.question, params.history);
+  if (!query) return [];
+
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), 5000);
+
+  const tinyFishNewsTask = async (): Promise<HydratedColdStartSnippet[]> => {
+    const cfg = getOctoConfig();
+    if (!cfg.vaultItemTinyFish || !(cfg.vaultGrant || cfg.leaseTinyFish)) return [];
+    try {
+      const res = await octoClient.callViaVaultProxy<{
+        results?: Array<{ title?: string; url?: string; snippet?: string }>;
+        data?: Array<{ title?: string; url?: string; snippet?: string }>;
+      }>({
+        itemId: cfg.vaultItemTinyFish,
+        authScheme: "x-api-key",
+        authHeader: "X-API-Key",
+        targetUrl: "https://api.search.tinyfish.ai/v1/search",
+        body: { query, limit: 4 },
+        timeoutMs: 4200,
+      });
+      const hits = res.data?.results ?? res.data?.data ?? [];
+      if (!res.ok || hits.length === 0) return [];
+      return hits
+        .filter((h) => h.title && h.url)
+        .slice(0, 4)
+        .map((h) => {
+          const urlStr = String(h.url);
+          const check = matchVerifiedOfficialUrl(urlStr);
+          const rawTitle = String(h.title);
+          const rawSnippet = clipSnippet(String(h.snippet || rawTitle), 380);
+          return {
+            title: check.verified ? rawTitle : `Live News · ${rawTitle}`,
+            url: urlStr,
+            snippet: rawSnippet,
+            fullText: rawSnippet,
+            jurisdictionId: check.portal?.jurisdictionId ?? "global",
+            verifiedOfficial: check.verified,
+            source: check.verified
+              ? `Verified Official Portal (${check.domain ?? "gov"})`
+              : "Live News (TinyFish)",
+          };
+        });
+    } catch {
+      return [];
+    }
+  };
+
+  const googleNewsTask = async (): Promise<HydratedColdStartSnippet[]> => {
+    try {
+      const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
+        query
+      )}&hl=en-US&gl=US&ceid=US:en`;
+      const res = await fetch(url, {
+        headers: { "User-Agent": COLD_START_UA, Accept: "application/rss+xml, application/xml, text/xml" },
+        signal: controller.signal,
+      });
+      if (!res.ok) return [];
+      const xml = await res.text();
+      return parseGoogleNewsRss(xml, 5);
+    } catch {
+      return [];
+    }
+  };
+
+  try {
+    const combined = Promise.allSettled([googleNewsTask(), tinyFishNewsTask()]).then((settled) => {
+      const out: HydratedColdStartSnippet[] = [];
+      const seenUrls = new Set<string>();
+      const seenTitles = new Set<string>();
+      for (const item of settled) {
+        if (item.status !== "fulfilled") continue;
+        for (const snip of item.value) {
+          const titleKey = snip.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+          if (!snip.url || seenUrls.has(snip.url) || (titleKey && seenTitles.has(titleKey))) continue;
+          seenUrls.add(snip.url);
+          if (titleKey) seenTitles.add(titleKey);
+          out.push(snip);
+          if (out.length >= 5) return out;
+        }
+      }
+      return out;
+    });
+    const timeout = new Promise<HydratedColdStartSnippet[]>((resolve) =>
+      setTimeout(() => resolve([]), 5000)
+    );
+    return await Promise.race([combined, timeout]);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(abortTimer);
+  }
+}
+
 export async function runColdStartWebLookup(params: {
   products: ProductSpec[];
   roleStops: VisualStopSummary[];
