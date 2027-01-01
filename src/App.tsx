@@ -2956,6 +2956,7 @@ export default function App() {
                             <RichAnswerText
                               text={turn.answer}
                               sources={turn.sources}
+                              tone={drawerTone}
                               streaming={Boolean(turn.streaming)}
                             />
                             <ChatVisualWidgets

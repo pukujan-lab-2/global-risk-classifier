@@ -432,7 +432,11 @@ export function ChatFirstShell({
                   <div className="flex flex-col gap-3 min-w-0">
                     {turn.answer && (
                       <div className="text-sm leading-relaxed text-foreground">
-                        <RichAnswerText text={turn.answer} />
+                        <RichAnswerText
+                          text={turn.answer}
+                          tone={tone}
+                          streaming={Boolean(turn.streaming)}
+                        />
                       </div>
                     )}
                     {turn.streaming && !turn.answer && (
@@ -459,6 +463,7 @@ export function ChatFirstShell({
                     {turn.choices && turn.choices.length > 0 && (
                       <A2UIChoiceDeck
                         choices={turn.choices}
+                        tone={tone}
                         onLoadInBlueprint={onLoadChoiceInBlueprint}
                         onDeepDive={onDeepDiveChoice}
                       />

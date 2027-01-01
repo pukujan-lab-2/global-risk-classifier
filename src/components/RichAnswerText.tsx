@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ExternalLink, GitBranch } from "lucide-react";
 
-function renderInline(text: string): React.ReactNode[] {
+function renderInline(text: string, isClarity: boolean): React.ReactNode[] {
   const tokenRegex =
     /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
   const parts = text.split(tokenRegex);
@@ -15,7 +15,11 @@ function renderInline(text: string): React.ReactNode[] {
           href={linkMatch[2]}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-0.5 text-[#78D5E3] underline underline-offset-2 hover:text-[#F1F5F9]"
+          className={
+            isClarity
+              ? "inline-flex items-center gap-0.5 text-[#15368A] underline underline-offset-2 hover:text-[#0F172A]"
+              : "inline-flex items-center gap-0.5 text-[#78D5E3] underline underline-offset-2 hover:text-[#F1F5F9]"
+          }
         >
           <span>{linkMatch[1]}</span>
           <ExternalLink size={10} className="shrink-0" />
@@ -24,14 +28,20 @@ function renderInline(text: string): React.ReactNode[] {
     }
     if (part.startsWith("***") && part.endsWith("***") && part.length > 6) {
       return (
-        <strong key={idx} className="font-semibold italic text-[#EBF4FA]">
+        <strong
+          key={idx}
+          className={isClarity ? "font-semibold italic text-[#0F172A]" : "font-semibold italic text-[#EBF4FA]"}
+        >
           {part.slice(3, -3)}
         </strong>
       );
     }
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={idx} className="font-semibold text-[#EBF4FA]">
+        <strong
+          key={idx}
+          className={isClarity ? "font-semibold text-[#0F172A]" : "font-semibold text-[#EBF4FA]"}
+        >
           {part.slice(2, -2)}
         </strong>
       );
@@ -40,7 +50,11 @@ function renderInline(text: string): React.ReactNode[] {
       return (
         <code
           key={idx}
-          className="font-mono-code px-1.5 py-0.5 rounded-[5px] bg-[#0D1924] text-[#78D5E3] text-[0.86em] border border-[#78D5E3]/25"
+          className={
+            isClarity
+              ? "font-mono-code px-1.5 py-0.5 rounded-[5px] bg-[#EEF2F7] text-[#15368A] text-[0.86em] border border-[#DCE3EE]"
+              : "font-mono-code px-1.5 py-0.5 rounded-[5px] bg-[#0D1924] text-[#78D5E3] text-[0.86em] border border-[#78D5E3]/25"
+          }
         >
           {part.slice(1, -1)}
         </code>
@@ -53,7 +67,7 @@ function renderInline(text: string): React.ReactNode[] {
       !part.startsWith("**")
     ) {
       return (
-        <em key={idx} className="italic text-[#EBF4FA]">
+        <em key={idx} className={isClarity ? "italic text-[#0F172A]" : "italic text-[#EBF4FA]"}>
           {part.slice(1, -1)}
         </em>
       );
@@ -148,15 +162,18 @@ function parseMermaidSteps(code: string): Array<{ from: string; to: string; edge
 export function RichAnswerText({
   text,
   sources,
+  tone = "telemetry",
   compact = false,
   streaming = false,
 }: {
   text: string;
   modelUsed?: string;
   sources?: Array<{ title: string; url: string }>;
+  tone?: "clarity" | "telemetry";
   compact?: boolean;
   streaming?: boolean;
 }) {
+  const isClarity = tone === "clarity";
   const cleanedFull = sanitizeDirectives(text);
   const startedStreamingRef = useRef(streaming);
   if (streaming) startedStreamingRef.current = true;
@@ -214,8 +231,8 @@ export function RichAnswerText({
   let listOrdered = false;
 
   const bodyCls = compact
-    ? "text-[12.5px] leading-[1.6] text-[#C4D7E6]"
-    : "text-[14px] leading-[1.68] text-[#C4D7E6]";
+    ? `text-[12.5px] leading-[1.6] ${isClarity ? "text-[#1E293B]" : "text-[#C4D7E6]"}`
+    : `text-[14px] leading-[1.68] ${isClarity ? "text-[#1E293B]" : "text-[#C4D7E6]"}`;
 
   const flushList = (keyBase: number) => {
     if (listItems.length === 0) return;
@@ -223,14 +240,18 @@ export function RichAnswerText({
       blocks.push(
         <ol
           key={`ol-${keyBase}`}
-          className="my-1 pl-5 grid gap-1.5 list-decimal marker:text-[#78D5E3]/80 text-[#C4D7E6]"
+          className={`my-1 pl-5 grid gap-1.5 list-decimal ${
+            isClarity
+              ? "marker:text-[#15368A]/80 text-[#1E293B]"
+              : "marker:text-[#78D5E3]/80 text-[#C4D7E6]"
+          }`}
         >
           {listItems.map((item, i) => (
             <li
               key={i}
               className={`${bodyCls} ${item.nested ? "ml-4 list-[circle]" : ""}`}
             >
-              {renderInline(item.text)}
+              {renderInline(item.text, isClarity)}
             </li>
           ))}
         </ol>
@@ -239,14 +260,18 @@ export function RichAnswerText({
       blocks.push(
         <ul
           key={`ul-${keyBase}`}
-          className="my-1 pl-4 grid gap-1.5 list-disc marker:text-[#38BDF8]/80 text-[#C4D7E6]"
+          className={`my-1 pl-4 grid gap-1.5 list-disc ${
+            isClarity
+              ? "marker:text-[#15368A]/80 text-[#1E293B]"
+              : "marker:text-[#38BDF8]/80 text-[#C4D7E6]"
+          }`}
         >
           {listItems.map((item, i) => (
             <li
               key={i}
               className={`${bodyCls} ${item.nested ? "ml-4 list-[circle]" : ""}`}
             >
-              {renderInline(item.text)}
+              {renderInline(item.text, isClarity)}
             </li>
           ))}
         </ul>
@@ -285,26 +310,58 @@ export function RichAnswerText({
           blocks.push(
             <div
               key={`flow-${idx}`}
-              className="my-2 rounded-[10px] border border-[#94C5E8]/22 bg-[#08131E]/85 p-3 grid gap-2"
+              className={`my-2 rounded-[10px] border p-3 grid gap-2 ${
+                isClarity
+                  ? "border-[#DCE3EE] bg-[#FFFFFF]"
+                  : "border-[#94C5E8]/22 bg-[#08131E]/85"
+              }`}
             >
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#78D5E3]">
+              <div
+                className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                  isClarity ? "text-[#15368A]" : "text-[#78D5E3]"
+                }`}
+              >
                 <GitBranch size={12} />
                 <span>Visual Flow</span>
               </div>
               <div className="grid gap-1.5">
                 {steps.map((st, sIdx) => (
                   <div key={sIdx} className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="rounded-[6px] border border-[#94C5E8]/25 bg-[#0D1924] px-2 py-1 text-[#EBF4FA] font-medium">
+                    <span
+                      className={`rounded-[6px] border px-2 py-1 font-medium ${
+                        isClarity
+                          ? "border-[#DCE3EE] bg-[#F5F7FA] text-[#0F172A]"
+                          : "border-[#94C5E8]/25 bg-[#0D1924] text-[#EBF4FA]"
+                      }`}
+                    >
                       {st.from}
                     </span>
-                    <ArrowRight size={12} className="text-[#78D5E3] shrink-0" />
+                    <ArrowRight
+                      size={12}
+                      className={isClarity ? "text-[#15368A] shrink-0" : "text-[#78D5E3] shrink-0"}
+                    />
                     {st.edgeLabel && (
                       <>
-                        <span className="text-[11px] text-[#90A8BC] italic">{st.edgeLabel}</span>
-                        <ArrowRight size={12} className="text-[#78D5E3] shrink-0" />
+                        <span
+                          className={`text-[11px] italic ${
+                            isClarity ? "text-[#5B677A]" : "text-[#90A8BC]"
+                          }`}
+                        >
+                          {st.edgeLabel}
+                        </span>
+                        <ArrowRight
+                          size={12}
+                          className={isClarity ? "text-[#15368A] shrink-0" : "text-[#78D5E3] shrink-0"}
+                        />
                       </>
                     )}
-                    <span className="rounded-[6px] border border-[#78D5E3]/35 bg-[#0D1924] px-2 py-1 text-[#78D5E3] font-semibold">
+                    <span
+                      className={`rounded-[6px] border px-2 py-1 font-semibold ${
+                        isClarity
+                          ? "border-[#15368A]/35 bg-[#EEF2F7] text-[#15368A]"
+                          : "border-[#78D5E3]/35 bg-[#0D1924] text-[#78D5E3]"
+                      }`}
+                    >
                       {st.to}
                     </span>
                   </div>
@@ -317,7 +374,11 @@ export function RichAnswerText({
         blocks.push(
           <pre
             key={`pre-${idx}`}
-            className="my-1.5 rounded-[8px] border border-[#94C5E8]/20 bg-[#0D1924] p-2.5 text-xs text-[#EBF4FA] overflow-x-auto font-mono-code"
+            className={`my-1.5 rounded-[8px] border p-2.5 text-xs overflow-x-auto font-mono-code ${
+              isClarity
+                ? "border-[#DCE3EE] bg-[#F5F7FA] text-[#0F172A]"
+                : "border-[#94C5E8]/20 bg-[#0D1924] text-[#EBF4FA]"
+            }`}
           >
             <code>{codeBody}</code>
           </pre>
@@ -345,22 +406,34 @@ export function RichAnswerText({
       blocks.push(
         <div
           key={`tbl-${idx}`}
-          className="my-2 rounded-[9px] border border-[#94C5E8]/22 bg-[#08131E]/90 overflow-x-auto"
+          className={`my-2 rounded-[9px] border overflow-x-auto ${
+            isClarity
+              ? "border-[#DCE3EE] bg-[#FFFFFF]"
+              : "border-[#94C5E8]/22 bg-[#08131E]/90"
+          }`}
         >
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="bg-[#040B12] border-b border-[#94C5E8]/18">
+              <tr
+                className={
+                  isClarity
+                    ? "bg-[#F5F7FA] border-b border-[#DCE3EE]"
+                    : "bg-[#040B12] border-b border-[#94C5E8]/18"
+                }
+              >
                 {headers.map((cell, ci) => (
                   <th
                     key={ci}
-                    className="px-2.5 py-2 font-semibold text-[#EBF4FA] whitespace-nowrap"
+                    className={`px-2.5 py-2 font-semibold whitespace-nowrap ${
+                      isClarity ? "text-[#0F172A]" : "text-[#EBF4FA]"
+                    }`}
                   >
-                    {renderInline(cell)}
+                    {renderInline(cell, isClarity)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#94C5E8]/12">
+            <tbody className={isClarity ? "divide-y divide-[#DCE3EE]" : "divide-y divide-[#94C5E8]/12"}>
               {rows.map((row, ri) => (
                 <tr key={ri} className="align-top">
                   {headers.map((_, ci) => (
@@ -368,11 +441,15 @@ export function RichAnswerText({
                       key={ci}
                       className={`px-2.5 py-2 leading-relaxed ${
                         ci === 0
-                          ? "font-semibold text-[#EBF4FA] bg-[#040B12]/45 min-w-[100px]"
+                          ? isClarity
+                            ? "font-semibold text-[#0F172A] bg-[#F8FAFC] min-w-[100px]"
+                            : "font-semibold text-[#EBF4FA] bg-[#040B12]/45 min-w-[100px]"
+                          : isClarity
+                          ? "text-[#334155] min-w-[120px]"
                           : "text-[#BDD0E0] min-w-[120px]"
                       }`}
                     >
-                      {renderInline(row[ci] ?? "")}
+                      {renderInline(row[ci] ?? "", isClarity)}
                     </td>
                   ))}
                 </tr>
@@ -390,7 +467,10 @@ export function RichAnswerText({
     if (/^[-*_]{3,}$/.test(line)) {
       flushList(idx);
       blocks.push(
-        <hr key={`hr-${idx}`} className="my-2 border-0 border-t border-[#94C5E8]/16" />
+        <hr
+          key={`hr-${idx}`}
+          className={`my-2 border-0 border-t ${isClarity ? "border-[#DCE3EE]" : "border-[#94C5E8]/16"}`}
+        />
       );
       idx += 1;
       continue;
@@ -405,19 +485,19 @@ export function RichAnswerText({
       const headingCls =
         level <= 2
           ? compact
-            ? "text-[15px] font-semibold leading-snug text-[#EBF4FA] mt-2 first:mt-0 mb-0.5"
-            : "font-serif-display text-[20px] leading-[1.2] text-[#EBF4FA] mt-2.5 first:mt-0 mb-0.5"
+            ? `text-[15px] font-semibold leading-snug mt-2 first:mt-0 mb-0.5 ${isClarity ? "text-[#0F172A]" : "text-[#EBF4FA]"}`
+            : `font-serif-display text-[20px] leading-[1.2] mt-2.5 first:mt-0 mb-0.5 ${isClarity ? "text-[#0F172A]" : "text-[#EBF4FA]"}`
           : level === 3
           ? compact
-            ? "text-[13.5px] font-semibold leading-snug text-[#7DD3FC] mt-2 first:mt-0"
-            : "text-[16px] font-semibold leading-snug text-[#EBF4FA] mt-2.5 first:mt-0"
+            ? `text-[13.5px] font-semibold leading-snug mt-2 first:mt-0 ${isClarity ? "text-[#15368A]" : "text-[#7DD3FC]"}`
+            : `text-[16px] font-semibold leading-snug mt-2.5 first:mt-0 ${isClarity ? "text-[#0F172A]" : "text-[#EBF4FA]"}`
           : compact
-          ? "text-[12.5px] font-semibold leading-snug text-[#78D5E3] mt-1.5 first:mt-0"
-          : "text-[14px] font-semibold leading-snug text-[#7DD3FC] mt-2 first:mt-0";
+          ? `text-[12.5px] font-semibold leading-snug mt-1.5 first:mt-0 ${isClarity ? "text-[#15368A]" : "text-[#78D5E3]"}`
+          : `text-[14px] font-semibold leading-snug mt-2 first:mt-0 ${isClarity ? "text-[#15368A]" : "text-[#7DD3FC]"}`;
 
       blocks.push(
         <h3 key={`h-${idx}`} className={headingCls}>
-          {renderInline(headingText)}
+          {renderInline(headingText, isClarity)}
         </h3>
       );
       idx += 1;
@@ -430,9 +510,13 @@ export function RichAnswerText({
       blocks.push(
         <blockquote
           key={`bq-${idx}`}
-          className={`my-1.5 rounded-[8px] border-l-2 border-[#78D5E3] bg-[#0B1722]/85 px-3 py-2 ${bodyCls} text-[#EBF4FA]`}
+          className={`my-1.5 rounded-[8px] border-l-2 px-3 py-2 ${bodyCls} ${
+            isClarity
+              ? "border-[#15368A] bg-[#EEF2F7]/85 text-[#0F172A]"
+              : "border-[#78D5E3] bg-[#0B1722]/85 text-[#EBF4FA]"
+          }`}
         >
-          {renderInline(line.slice(2))}
+          {renderInline(line.slice(2), isClarity)}
         </blockquote>
       );
       idx += 1;
@@ -466,7 +550,7 @@ export function RichAnswerText({
     flushList(idx);
     blocks.push(
       <p key={`p-${idx}`} className={`m-0 ${bodyCls}`}>
-        {renderInline(line)}
+        {renderInline(line, isClarity)}
       </p>
     );
     idx += 1;
@@ -478,14 +562,22 @@ export function RichAnswerText({
       <div className={`grid ${compact ? "gap-1.5" : "gap-2"}`}>{blocks}</div>
 
       {sources && sources.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#94C5E8]/12">
+        <div
+          className={`flex flex-wrap items-center gap-2 pt-1 border-t ${
+            isClarity ? "border-[#DCE3EE]" : "border-[#94C5E8]/12"
+          }`}
+        >
           {sources.slice(0, 4).map((src) => (
             <a
               key={src.url}
               href={src.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#78D5E3] underline underline-offset-2 hover:text-[#F1F5F9]"
+              className={
+                isClarity
+                  ? "inline-flex items-center gap-1 text-[11px] font-medium text-[#15368A] underline underline-offset-2 hover:text-[#0F172A]"
+                  : "inline-flex items-center gap-1 text-[11px] font-medium text-[#78D5E3] underline underline-offset-2 hover:text-[#F1F5F9]"
+              }
             >
               <span>{src.title}</span>
               <ExternalLink size={10} />
