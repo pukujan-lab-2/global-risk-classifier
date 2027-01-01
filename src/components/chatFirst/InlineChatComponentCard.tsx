@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Expand, FileDown, Minus, Plus, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronRight, Expand, FileDown, Minus, Plus, RotateCcw, X } from "lucide-react";
 import type { CorridorDisruptionForecast } from "../../../server/dataModel.js";
 import type { ProjectIngestResult } from "../../../server/projectIngest.js";
-import type { SupplyChainAnalysis } from "../../../server/supplyChainEngine.js";
+import type { ComponentOriginItem, SupplyChainAnalysis } from "../../../server/supplyChainEngine.js";
 import type { ComponentHubOverride } from "../spatial/hubCatalog.js";
 import type {
   JurisdictionSummary,
@@ -17,7 +17,7 @@ import type { ComplianceAnalyticsData } from "../AnalyticsDropdown.js";
 import type { LocationAnalyticsItem } from "../FullScreenGlobe.js";
 import { GlobeCanvas } from "../GlobeCanvas.js";
 import { BlueprintWorkspace } from "../spatial/BlueprintWorkspace.js";
-import { GraphWorkspace } from "../spatial/GraphWorkspace.js";
+import { GraphWorkspace, type EmbeddedGraphNode } from "../spatial/GraphWorkspace.js";
 import { MultiChain2DGraph } from "../spatial/MultiChain2DGraph.js";
 import {
   DataBenchmarksView,
@@ -75,69 +75,23 @@ export interface InlineChatComponentCardProps {
   onOpenUploads: () => void;
   onAskRule: (q: string) => void;
   onOpenReport: () => void;
+  defaultCollapsed?: boolean;
+  onClose?: () => void;
+}
+
+function clampScale(v: number) {
+  return Math.max(0.85, Math.min(2.2, Math.round(v * 100) / 100));
 }
 
 function InteractiveZoomFrame({
-  title,
+  scale,
   children,
-  onExpand,
 }: {
-  title: string;
+  scale: number;
   children: React.ReactNode;
-  onExpand?: () => void;
 }) {
-  const [scale, setScale] = useState(1);
-  const clamp = (v: number) => Math.max(0.85, Math.min(2.2, Math.round(v * 100) / 100));
-
   return (
     <div className="relative h-[340px] sm:h-[380px] w-full overflow-hidden rounded-[10px] border border-border bg-background">
-      <div
-        className="absolute right-2.5 top-2.5 z-30 flex items-center gap-1 rounded-lg border border-border bg-card/95 p-1 shadow-xs backdrop-blur"
-        role="group"
-        aria-label={`${title} zoom controls`}
-      >
-        <button
-          type="button"
-          aria-label={`Zoom out ${title}`}
-          onClick={() => setScale((s) => clamp(s - 0.25))}
-          disabled={scale <= 0.85}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-secondary disabled:opacity-35 cursor-pointer"
-        >
-          <Minus size={13} />
-        </button>
-        <span className="min-w-[40px] text-center font-mono-code text-[11px] tabular-nums text-muted-foreground">
-          {Math.round(scale * 100)}%
-        </span>
-        <button
-          type="button"
-          aria-label={`Zoom in ${title}`}
-          onClick={() => setScale((s) => clamp(s + 0.25))}
-          disabled={scale >= 2.2}
-          className="flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-secondary disabled:opacity-35 cursor-pointer"
-        >
-          <Plus size={13} />
-        </button>
-        {scale !== 1 && (
-          <button
-            type="button"
-            aria-label={`Reset ${title} zoom`}
-            onClick={() => setScale(1)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-          >
-            <RotateCcw size={12} />
-          </button>
-        )}
-        {onExpand && (
-          <button
-            type="button"
-            aria-label={`Expand ${title} fullscreen`}
-            onClick={onExpand}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
-          >
-            <Expand size={12} />
-          </button>
-        )}
-      </div>
       <div
         className="h-full w-full transition-transform duration-150 ease-out"
         style={{
@@ -179,13 +133,27 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
   onOpenUploads,
   onAskRule,
   onOpenReport,
+  defaultCollapsed = false,
+  onClose,
 }: InlineChatComponentCardProps) {
   const [expanded, setExpanded] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [scale3d, setScale3d] = useState(1);
+  const [closeInspectorSeq, setCloseInspectorSeq] = useState(0);
+  const [selectedPart, setSelectedPart] = useState<ComponentOriginItem | null>(null);
+  const [selectedPartTab, setSelectedPartTab] = useState<"parts" | "assembly">("parts");
+  const [selectedNode, setSelectedNode] = useState<EmbeddedGraphNode | null>(null);
   const [inView, setInView] = useState(true);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!is3dActive) return;
+    setSelectedPart(null);
+    setSelectedNode(null);
+    setScale3d(1);
+  }, [kind]);
+
+  useEffect(() => {
+    if (!is3dActive || collapsed) return;
     const node = sentinelRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
       setInView(true);
@@ -200,7 +168,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
     );
     io.observe(node);
     return () => io.disconnect();
-  }, [is3dActive]);
+  }, [is3dActive, collapsed]);
 
   const filteredAnalytics = useMemo(() => {
     if (!analytics) return null;
@@ -232,6 +200,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
     if (kind === "globe") {
       return (
         <GlobeCanvas
+          embedded
           atlas={atlas}
           routeStops={routeStops}
           previewStops={previewStops}
@@ -246,12 +215,18 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
     if (kind === "blueprint") {
       return (
         <BlueprintWorkspace
+          embedded
           surfaceTone={tone}
           supplyChain={selectedProducts.length > 0 ? supplyChain : null}
           loading={supplyLoading}
           isCompact={!isFullscreen}
           paused={paused}
           hubOverrides={hubOverrides}
+          closeInspectorSeq={closeInspectorSeq}
+          onInlineSelectPart={(comp, tab) => {
+            setSelectedPart(comp);
+            setSelectedPartTab(tab);
+          }}
           onOverridePartHub={onOverridePartHub}
           onLocateOrigin={(id) => {
             const loc = byId.get(id);
@@ -271,6 +246,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
     if (kind === "graph") {
       return (
         <GraphWorkspace
+          embedded
           loading={supplyLoading}
           onOpenResearch={() => onDeactivate3d()}
           supplyChain={selectedProducts.length > 0 ? supplyChain : null}
@@ -281,6 +257,8 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           isCompact={!isFullscreen}
           paused={paused}
           hubOverrides={hubOverrides}
+          closeInspectorSeq={closeInspectorSeq}
+          onInlineSelectNode={(node) => setSelectedNode(node)}
           onOverridePartHub={onOverridePartHub}
           onDropHubOnRoute={onDropHubOnRoute}
           onLocateOrigin={(id) => {
@@ -294,23 +272,40 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
     return null;
   };
 
+  const assemblySteps = supplyChain?.assemblySteps ?? [];
+  const activePartOverride = selectedPart ? hubOverrides[selectedPart.id] : undefined;
+
   return (
     <section
       ref={sentinelRef}
       data-hub-tone={tone}
       className="rounded-xl border border-border bg-card overflow-hidden"
     >
-      {/* Card Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <div className="flex flex-wrap items-baseline gap-2 min-w-0">
-          <h3 className="m-0 text-sm font-semibold text-foreground">{meta.label}</h3>
-          <span className="font-mono-code text-xs text-muted-foreground">
+      {/* Card Header (Collapsible Dropdown + Docked 3D Controls) */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
+          collapsed ? "" : "border-b border-border"
+        }`}
+      >
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed((v) => !v)}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer border-0 bg-transparent p-0"
+        >
+          {collapsed ? (
+            <ChevronRight size={14} className="shrink-0 text-muted-foreground" />
+          ) : (
+            <ChevronDown size={14} className="shrink-0 text-muted-foreground" />
+          )}
+          <span className="truncate text-sm font-semibold text-foreground">{meta.label}</span>
+          <span className="hidden sm:inline truncate font-mono-code text-xs text-muted-foreground">
             {selectedProducts.length > 0 ? selectedProducts.map((p) => p.name).join(" · ") : meta.shortDesc}
           </span>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-2">
-          {supports3d && (
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {supports3d && !collapsed && (
             <div
               role="group"
               aria-label={`${meta.label} display mode`}
@@ -342,7 +337,46 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
               </button>
             </div>
           )}
-          {supports3d && (
+          {supports3d && is3dActive && !collapsed && (
+            <div
+              className="inline-flex items-center gap-0.5 rounded-lg border border-border bg-secondary/60 p-0.5"
+              role="group"
+              aria-label={`${meta.label} zoom controls`}
+            >
+              <button
+                type="button"
+                aria-label={`Zoom out ${meta.label}`}
+                onClick={() => setScale3d((s) => clampScale(s - 0.25))}
+                disabled={scale3d <= 0.85}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-foreground hover:bg-card disabled:opacity-35 cursor-pointer"
+              >
+                <Minus size={12} />
+              </button>
+              <span className="min-w-[38px] text-center font-mono-code text-[11px] tabular-nums text-muted-foreground">
+                {Math.round(scale3d * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label={`Zoom in ${meta.label}`}
+                onClick={() => setScale3d((s) => clampScale(s + 0.25))}
+                disabled={scale3d >= 2.2}
+                className="flex h-6 w-6 items-center justify-center rounded-md text-foreground hover:bg-card disabled:opacity-35 cursor-pointer"
+              >
+                <Plus size={12} />
+              </button>
+              {scale3d !== 1 && (
+                <button
+                  type="button"
+                  aria-label={`Reset ${meta.label} zoom`}
+                  onClick={() => setScale3d(1)}
+                  className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground cursor-pointer"
+                >
+                  <RotateCcw size={11} />
+                </button>
+              )}
+            </div>
+          )}
+          {supports3d && !collapsed && (
             <button
               type="button"
               aria-label={`Open ${meta.label} fullscreen`}
@@ -352,10 +386,21 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
               <Expand size={13} />
             </button>
           )}
+          {onClose && (
+            <button
+              type="button"
+              aria-label={`Close ${meta.label}`}
+              onClick={onClose}
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Card Body */}
+      {!collapsed && (
       <div className="p-3 sm:p-4">
         {kind === "risk" && (
           <div className="grid gap-3">
@@ -406,7 +451,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
 
         {kind === "globe" &&
           (is3dActive ? (
-            <InteractiveZoomFrame title="3D Globe" onExpand={() => setExpanded(true)}>
+            <InteractiveZoomFrame scale={scale3d}>
               {renderInteractive3d(false)}
             </InteractiveZoomFrame>
           ) : (
@@ -421,9 +466,126 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
 
         {kind === "blueprint" &&
           (is3dActive ? (
-            <InteractiveZoomFrame title="3D Blueprint" onExpand={() => setExpanded(true)}>
-              {renderInteractive3d(false)}
-            </InteractiveZoomFrame>
+            <div>
+              <InteractiveZoomFrame scale={scale3d}>
+                {renderInteractive3d(false)}
+              </InteractiveZoomFrame>
+              {selectedPart && selectedPartTab === "parts" && (
+                <div className="mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="m-0 text-sm font-semibold text-foreground">
+                        {selectedPart.component}
+                      </h4>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {selectedPart.hs6Code && (
+                          <span className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono-code text-foreground">
+                            HS {selectedPart.hs6Code}
+                          </span>
+                        )}
+                        {selectedPart.primaryTariffSource === "verified_official" && (
+                          <span className="rounded border border-border bg-secondary px-1.5 py-0.5 text-foreground">
+                            Verified Official
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close part details"
+                      onClick={() => {
+                        setSelectedPart(null);
+                        setCloseInspectorSeq((n) => n + 1);
+                      }}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div className="rounded-md border border-border bg-card p-2.5">
+                      <div className="text-[11px] text-muted-foreground">Primary hub</div>
+                      <div className="mt-0.5 text-xs font-semibold text-foreground">
+                        {activePartOverride ? `${activePartOverride.hubName} (Override)` : selectedPart.primaryOriginName}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border bg-card p-2.5">
+                      <div className="text-[11px] text-muted-foreground">Tariff rate</div>
+                      <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
+                        {activePartOverride
+                          ? `~${activePartOverride.tariffPct}%`
+                          : selectedPart.primaryTariffSource === "verified_official"
+                            ? `${selectedPart.primaryTariffPct}%`
+                            : `~${selectedPart.primaryTariffPct}%`}
+                      </div>
+                    </div>
+                    <div className="rounded-md border border-border bg-card p-2.5">
+                      <div className="text-[11px] text-muted-foreground">Raw inputs</div>
+                      <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
+                        {selectedPart.rawMaterials.length}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    {selectedPart.alternateOriginId && selectedPart.alternateOriginName ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOverridePartHub(selectedPart.id, selectedPart.alternateOriginId)
+                        }
+                        className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                      >
+                        Compare {selectedPart.alternateOriginName} (~{selectedPart.alternateTariffPct}%)
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAskRule(
+                          `Explain sourcing, tariffs, and compliance rules for ${selectedPart.component} (${selectedPart.primaryOriginName})`
+                        )
+                      }
+                      className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
+                    >
+                      Ask about this part
+                    </button>
+                  </div>
+                </div>
+              )}
+              {selectedPartTab === "assembly" && selectedPart && (
+                <div className="mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="m-0 text-sm font-semibold text-foreground">
+                      Assembly Steps ({assemblySteps.length})
+                    </h4>
+                    <button
+                      type="button"
+                      aria-label="Close assembly steps"
+                      onClick={() => {
+                        setSelectedPart(null);
+                        setCloseInspectorSeq((n) => n + 1);
+                      }}
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  {assemblySteps.length > 0 ? (
+                    <ol className="m-0 pl-5 grid gap-1.5 text-xs text-foreground">
+                      {assemblySteps.map((st) => (
+                        <li key={st.step}>
+                          <strong>{st.title}</strong> ({st.locationName}) — {st.detail}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="m-0 text-xs text-muted-foreground">No assembly steps loaded yet.</p>
+                  )}
+                </div>
+              )}
+            </div>
           ) : supplyChain && supplyChain.components.length > 0 ? (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {supplyChain.components.map((comp) => (
@@ -460,9 +622,80 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
 
         {kind === "graph" &&
           (is3dActive ? (
-            <InteractiveZoomFrame title="3D Supply Network" onExpand={() => setExpanded(true)}>
-              {renderInteractive3d(false)}
-            </InteractiveZoomFrame>
+            <div>
+              <InteractiveZoomFrame scale={scale3d}>
+                {renderInteractive3d(false)}
+              </InteractiveZoomFrame>
+              {selectedNode && (
+                <div className="mt-3 rounded-lg border border-border bg-background p-3.5 grid gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h4 className="m-0 text-sm font-semibold text-foreground">
+                        {selectedNode.label}
+                      </h4>
+                      <span className="mt-0.5 inline-block rounded border border-border bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        {selectedNode.roleLabel ?? selectedNode.kind}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close node details"
+                      onClick={() => {
+                        setSelectedNode(null);
+                        setCloseInspectorSeq((n) => n + 1);
+                      }}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                  {(selectedNode.score != null || selectedNode.tariffPct != null || selectedNode.risk) && (
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {selectedNode.score != null && (
+                        <div className="rounded-md border border-border bg-card p-2.5">
+                          <div className="text-[11px] text-muted-foreground">Hub score</div>
+                          <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
+                            {selectedNode.score}/100
+                          </div>
+                        </div>
+                      )}
+                      {selectedNode.tariffPct != null && (
+                        <div className="rounded-md border border-border bg-card p-2.5">
+                          <div className="text-[11px] text-muted-foreground">Est. tariff</div>
+                          <div className="mt-0.5 font-mono-code text-xs font-semibold text-foreground">
+                            ~{selectedNode.tariffPct}%
+                          </div>
+                        </div>
+                      )}
+                      {selectedNode.risk && (
+                        <div className="rounded-md border border-border bg-card p-2.5">
+                          <div className="text-[11px] text-muted-foreground">Risk / inputs</div>
+                          <div className="mt-0.5 text-xs font-semibold text-foreground">
+                            {selectedNode.risk}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {selectedNode.note && (
+                    <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+                      {selectedNode.note}
+                    </p>
+                  )}
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAskRule(`Explain supply chain risk and rules for ${selectedNode.label}`)
+                      }
+                      className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer"
+                    >
+                      Ask about this node
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           ) : supplyChain && supplyChain.components.length > 0 ? (
             <div className="h-[340px] w-full overflow-hidden rounded-[10px] border border-border">
               <MultiChain2DGraph
@@ -534,6 +767,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
           />
         )}
       </div>
+      )}
 
       {/* Fullscreen Expand Dialog */}
       {supports3d && (

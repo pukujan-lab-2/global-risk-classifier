@@ -153,6 +153,7 @@ export function ChatFirstShell({
   const [draft, setDraft] = useState("");
   const [moreOpen, setMoreOpen] = useState(false);
   const [active3dTurnId, setActive3dTurnId] = useState<string | null>(null);
+  const [turnOpenedWidget, setTurnOpenedWidget] = useState<Record<string, InlineWidgetKind | null>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const moreRef = useRef<HTMLDivElement | null>(null);
@@ -453,10 +454,20 @@ export function ChatFirstShell({
                         hasActiveProduct={selectedProducts.length > 0}
                         streaming={turn.streaming}
                         onNavigateAction={(action) => {
-                          if (action === "export") onOpenReport();
-                          else if (action === "globe" || action === "walk") onEmitWidget("globe");
-                          else if (action === "blueprint") onEmitWidget("blueprint");
-                          else onEmitWidget("risk");
+                          if (action === "export") {
+                            onOpenReport();
+                            return;
+                          }
+                          const mapped: InlineWidgetKind =
+                            action === "globe" || action === "walk"
+                              ? "globe"
+                              : action === "blueprint"
+                                ? "blueprint"
+                                : "risk";
+                          setTurnOpenedWidget((prev) => ({
+                            ...prev,
+                            [turn.id]: prev[turn.id] === mapped ? null : mapped,
+                          }));
                         }}
                       />
                     )}
@@ -468,15 +479,24 @@ export function ChatFirstShell({
                         onDeepDive={onDeepDiveChoice}
                       />
                     )}
-                    {turn.inlineWidget && (
+                    {(turnOpenedWidget[turn.id] ?? turn.inlineWidget) && (
                       <InlineChatComponentCard
                         turnId={turn.id}
-                        kind={turn.inlineWidget}
+                        kind={(turnOpenedWidget[turn.id] ?? turn.inlineWidget)!}
                         tone={tone}
                         is3dActive={active3dTurnId === turn.id}
                         onActivate3d={() => setActive3dTurnId(turn.id)}
                         onDeactivate3d={() =>
                           setActive3dTurnId((prev) => (prev === turn.id ? null : prev))
+                        }
+                        onClose={
+                          turnOpenedWidget[turn.id]
+                            ? () =>
+                                setTurnOpenedWidget((prev) => ({
+                                  ...prev,
+                                  [turn.id]: null,
+                                }))
+                            : undefined
                         }
                         atlas={atlas}
                         byId={byId}

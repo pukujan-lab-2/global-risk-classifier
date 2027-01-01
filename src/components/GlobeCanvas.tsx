@@ -33,6 +33,7 @@ export interface GlobeCanvasProps {
   activeDragHub?: SpatialHubPreset | null;
   onDropHubWithRole?: (hubId: string, role: RouteStopRole) => void;
   onSelectLocation: (loc: JurisdictionSummary) => void;
+  embedded?: boolean;
 }
 
 type ViewMode = "3d" | "2d";
@@ -371,6 +372,7 @@ export function GlobeCanvas({
   activeDragHub = null,
   onDropHubWithRole,
   onSelectLocation,
+  embedded = false,
 }: GlobeCanvasProps) {
   const exploded = false;
   const [viewMode, setViewMode] = useState<ViewMode>("3d");
@@ -1327,7 +1329,9 @@ export function GlobeCanvas({
     <>
       <div
         ref={stageRef}
-        className={`fixed inset-0 bg-[#04080B] overflow-hidden select-none transition-transform duration-500 ease-out ${
+        className={`${
+          embedded ? "relative w-full h-full" : "fixed inset-0"
+        } bg-[#04080B] overflow-hidden select-none transition-transform duration-500 ease-out ${
           shift === "left"
             ? "lg:-translate-x-[190px]"
             : shift === "right"

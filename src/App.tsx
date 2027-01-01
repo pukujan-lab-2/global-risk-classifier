@@ -1455,17 +1455,7 @@ export default function App() {
         }
 
         const resolvedInlineWidget: InlineWidgetKind | undefined = isChatFirst
-          ? nextWorkspace === "globe"
-            ? "globe"
-            : nextWorkspace === "blueprint"
-              ? "blueprint"
-              : nextWorkspace === "graph"
-                ? "graph"
-                : nextHubTab === "overview"
-                  ? "risk"
-                  : nextHubTab
-                    ? (nextHubTab as InlineWidgetKind)
-                    : detectInlineWidgetKind(userText) ?? undefined
+          ? detectInlineWidgetKind(userText) ?? undefined
           : undefined;
 
         if (
