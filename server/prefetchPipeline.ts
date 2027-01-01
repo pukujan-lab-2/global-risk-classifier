@@ -817,6 +817,7 @@ export function startPrefetchScheduler(intervalMinutes?: number): NodeJS.Timeout
     intervalMinutes ??
     Number(process.env.PREFETCH_INTERVAL_MINUTES ?? (enabled ? 1440 : 0));
   if (!mins || mins <= 0) return null;
+  console.log(`Prefetch scheduler armed (every ${mins}m)`);
   return setInterval(() => {
     runPrefetchPipeline().catch((err) => {
       console.error("Scheduled prefetch failed:", err);
@@ -2091,6 +2092,7 @@ export function startEltScheduler(intervalMinutes?: number): NodeJS.Timeout | nu
   const enabled = process.env.ENABLE_ELT_SCHEDULER === "true";
   const mins = intervalMinutes ?? Number(process.env.ELT_INTERVAL_MINUTES ?? (enabled ? 360 : 0));
   if (!mins || mins <= 0) return null;
+  console.log(`ELT scheduler armed (every ${mins}m)`);
   return setInterval(() => {
     runFullEltCycle().catch((err) => console.error("Scheduled ELT cycle failed:", err));
   }, mins * 60_000);
