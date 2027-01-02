@@ -27,7 +27,11 @@ import {
   TariffsView,
   UploadsView,
 } from "../spatial/HubSubViews.js";
-import { ZoomableRouteMap } from "./ZoomableRouteMap.js";
+import {
+  corridorSeverityColor,
+  formatCorridorLabel,
+  ZoomableRouteMap,
+} from "./ZoomableRouteMap.js";
 import {
   Dialog,
   DialogContent,
@@ -220,17 +224,56 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
     };
     if (kind === "globe") {
       return (
-        <GlobeCanvas
-          embedded
-          atlas={atlas}
-          routeStops={routeStops}
-          previewStops={previewStops}
-          focusLocationId={null}
-          metricsById={metricsById}
-          shift="none"
-          paused={paused}
-          onSelectLocation={handleLocation}
-        />
+        <div className="flex h-full w-full flex-col">
+          <div className={isFullscreen ? "relative min-h-0 flex-1" : "relative"}>
+            <GlobeCanvas
+              embedded
+              atlas={atlas}
+              routeStops={routeStops}
+              previewStops={previewStops}
+              focusLocationId={null}
+              metricsById={metricsById}
+              shift="none"
+              paused={paused}
+              onSelectLocation={handleLocation}
+            />
+          </div>
+          {isFullscreen && routeStops.length === 0 && corridorForecasts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border bg-card px-4 py-2.5">
+              {[...corridorForecasts]
+                .sort((a, b) => b.disruptionProb30d - a.disruptionProb30d)
+                .map((corridor) => {
+                  const label = formatCorridorLabel(corridor.corridorId);
+                  const pct = Math.round(corridor.disruptionProb30d * 100);
+                  const color = corridorSeverityColor(
+                    corridor.disruptionProb30d,
+                    tone === "telemetry"
+                  );
+                  return (
+                    <button
+                      key={`fs-corridor-${corridor.corridorId}`}
+                      type="button"
+                      onClick={() =>
+                        handleAsk(
+                          `Analyze current shipping disruption risk, rerouting options, and affected hardware supply chains for the ${label} corridor (30-day forecast ${pct}%).`
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                    >
+                      <span
+                        className="h-2 w-2 rounded-sm shrink-0"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span>{label}</span>
+                      <span className="font-mono-code text-[11px] text-muted-foreground">
+                        {pct}%
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+          )}
+        </div>
       );
     }
     if (kind === "blueprint") {
@@ -487,17 +530,56 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
 
         {kind === "globe" &&
           (is3dActive ? (
-            <InteractiveZoomFrame scale={scale3d}>
-              {renderInteractive3d(false)}
-            </InteractiveZoomFrame>
+            <div className="grid gap-2.5">
+              <InteractiveZoomFrame scale={scale3d}>
+                {renderInteractive3d(false)}
+              </InteractiveZoomFrame>
+              {routeStops.length === 0 && corridorForecasts.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-background p-2">
+                  {[...corridorForecasts]
+                    .sort((a, b) => b.disruptionProb30d - a.disruptionProb30d)
+                    .map((corridor) => {
+                      const label = formatCorridorLabel(corridor.corridorId);
+                      const pct = Math.round(corridor.disruptionProb30d * 100);
+                      const color = corridorSeverityColor(
+                        corridor.disruptionProb30d,
+                        tone === "telemetry"
+                      );
+                      return (
+                        <button
+                          key={`inline-corridor-${corridor.corridorId}`}
+                          type="button"
+                          onClick={() =>
+                            onAskRule(
+                              `Analyze current shipping disruption risk, rerouting options, and affected hardware supply chains for the ${label} corridor (30-day forecast ${pct}%).`
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                        >
+                          <span
+                            className="h-2 w-2 rounded-sm shrink-0"
+                            style={{ backgroundColor: color }}
+                          />
+                          <span>{label}</span>
+                          <span className="font-mono-code text-[11px] text-muted-foreground">
+                            {pct}%
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
           ) : (
             <ZoomableRouteMap
               hideExpand
               routeStops={routeStops}
               byId={byId}
               previewStops={previewStops}
+              corridorForecasts={corridorForecasts}
               tone={tone}
               onSelectLocation={onSelectLocation}
+              onAskCorridor={onAskRule}
             />
           ))}
 
@@ -637,7 +719,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
             </div>
           ) : supplyLoading ? (
             <p className="m-0 rounded-lg border border-border bg-background p-4 text-xs text-muted-foreground">
-              Loading live component breakdown...
+              Loading parts...
             </p>
           ) : supplyChain && supplyChain.components.length > 0 ? (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -676,7 +758,7 @@ export const InlineChatComponentCard = memo(function InlineChatComponentCard({
             </div>
           ) : (
             <p className="m-0 rounded-lg border border-border bg-background p-4 text-xs text-muted-foreground">
-              No product blueprint loaded yet. Ask about a product or upload a parts list to generate parts.
+              No blueprint loaded yet.
             </p>
           ))}
 

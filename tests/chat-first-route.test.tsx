@@ -276,7 +276,7 @@ describe("Chat-First separate route & inline widgets", () => {
       expect(html).toContain("Florida Straits LNG lanes on alert");
       expect(html).toContain("News (2)");
       expect(html).toContain("Global Trade Corridors");
-      expect(html).toContain("4 active routes");
+      expect(html).toContain("4 live corridors");
       expect(html).toContain("48V Battery Pack");
       expect(html).toContain("Humanoid Actuator");
       expect(html).toContain("Agricultural Drone");
@@ -318,5 +318,60 @@ describe("Chat-First separate route & inline widgets", () => {
     expect(items[0].headline).toContain("Strikes trigger alert");
     expect(items[0].source).toBe("WSJ");
     expect(items[1].urgent).toBe(false);
+  });
+
+  it("renders clickable live chokepoints and hubs on ZoomableRouteMap when no route is set yet", () => {
+    const byId = new Map(JURISDICTION_ATLAS.map((loc) => [loc.id, loc]));
+    const html = renderToStaticMarkup(
+      <ZoomableRouteMap
+        routeStops={[]}
+        byId={byId}
+        tone="telemetry"
+        onSelectLocation={() => {}}
+        onAskCorridor={() => {}}
+        corridorForecasts={[
+          {
+            kind: "statistical_forecast",
+            corridorId: "red_sea_suez",
+            asOfDate: "2027-01-01",
+            horizonDays: 30,
+            disruptionProb30d: 0.42,
+            confidenceBand: { low: 0.3, high: 0.55 },
+            baselineRate30d: 0.12,
+            gdeltZVol: null,
+            gdeltTone7d: null,
+            portwatchTransitDeltaPct: null,
+            activeOfficialAdvisories: 1,
+            drivers: [],
+            modelVersion: "grc-corridor-prior-v1",
+            nonCommercialFeaturesUsed: false,
+            unknownGaps: [],
+          },
+          {
+            kind: "statistical_forecast",
+            corridorId: "panama_canal",
+            asOfDate: "2027-01-01",
+            horizonDays: 30,
+            disruptionProb30d: 0.18,
+            confidenceBand: { low: 0.1, high: 0.28 },
+            baselineRate30d: 0.1,
+            gdeltZVol: null,
+            gdeltTone7d: null,
+            portwatchTransitDeltaPct: null,
+            activeOfficialAdvisories: 0,
+            drivers: [],
+            modelVersion: "grc-corridor-prior-v1",
+            nonCommercialFeaturesUsed: false,
+            unknownGaps: [],
+          },
+        ]}
+      />
+    );
+    expect(html).toContain("Red Sea / Suez");
+    expect(html).toContain("42%");
+    expect(html).toContain("Panama Canal");
+    expect(html).toContain("18%");
+    expect(html).not.toContain("No active route stops yet");
+    expect(html).not.toContain("NaN");
   });
 });

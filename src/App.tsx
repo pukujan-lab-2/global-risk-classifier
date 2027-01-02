@@ -797,8 +797,8 @@ export default function App() {
       if (!res.ok) throw new Error("Corridor forecasts unavailable");
       return res.json();
     },
-    enabled: reportModalOpen,
-    staleTime: 60_000,
+    enabled: reportModalOpen || isChatFirst,
+    staleTime: 5 * 60_000,
   });
 
   const discoverBriefingQuery = useQuery<DiscoverBriefingPayload | null>({
@@ -2375,12 +2375,18 @@ export default function App() {
           onOpenSession={(s) => void handleOpenSavedSession(s)}
           onDeleteSession={(id) => void handleDeleteSession(id)}
           onAsk={(q) => void handleAsk("llm", q)}
-          onEmitWidget={(kind) => handlePrintInlineComponent(kind)}
+          onEmitWidget={(kind, opts) =>
+            handlePrintInlineComponent(kind, opts?.customPrompt, { default3d: opts?.default3d })
+          }
           onUploadFiles={(files, note) => void handleUploadProjectFiles(files, note)}
           onOpenReport={() => setReportModalOpen(true)}
           onSelectLocation={(loc) => {
             send({ type: "SELECT_LOCATION", locationId: loc.id });
-            void handleAsk("llm", `Explain trade rules, tariffs, and recent risks for ${loc.name} on my active route.`);
+            const prompt =
+              routeStops.length === 0
+                ? `Explain current trade rules, tariffs, export controls, and recent supply chain risks for ${loc.name}.`
+                : `Explain trade rules, tariffs, and recent risks for ${loc.name} on my active route.`;
+            void handleAsk("llm", prompt);
           }}
           onOverridePartHub={handleOverridePartHub}
           onDropHubOnRoute={handleDropHubOnRoute}

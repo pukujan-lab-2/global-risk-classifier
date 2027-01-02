@@ -175,7 +175,8 @@ export function ResearchDeskHome({
   const barHeadline =
     briefing?.urgentHeadline ??
     (loading ? "Checking global trade alerts..." : "Global shipping and trade briefing");
-  const activeRouteCount = Math.max(corridorCount, 4);
+  const activeCorridorLabel =
+    corridorCount > 0 ? `${corridorCount} live corridors` : "6 live corridors";
 
   const globeColors = isClarity
     ? {
@@ -377,7 +378,7 @@ export function ResearchDeskHome({
                 Global Trade Corridors
               </div>
               <div className="font-mono-code text-[11px] text-muted-foreground">
-                {activeRouteCount} active routes
+                {activeCorridorLabel}
               </div>
             </div>
             <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">

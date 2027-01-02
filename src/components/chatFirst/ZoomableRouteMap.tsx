@@ -9,6 +9,7 @@ import {
 import { feature } from "topojson-client";
 import worldAtlas from "world-atlas/countries-110m.json";
 import { Expand, Minus, Plus, RotateCcw } from "lucide-react";
+import type { CorridorDisruptionForecast } from "../../../server/dataModel.js";
 import type { JurisdictionSummary, RouteStop, RouteStopRole } from "../../../server/types.js";
 import {
   Dialog,
@@ -122,24 +123,68 @@ interface PositionedStop {
   alignRight: boolean;
 }
 
+export const CORRIDOR_META: Record<string, { label: string; coords: [number, number] }> = {
+  red_sea_suez: { label: "Red Sea / Suez", coords: [32.55, 29.97] },
+  taiwan_strait: { label: "Taiwan Strait", coords: [119.5, 24.0] },
+  panama_canal: { label: "Panama Canal", coords: [-79.9, 9.08] },
+  strait_of_hormuz: { label: "Strait of Hormuz", coords: [56.25, 26.57] },
+  bab_el_mandeb: { label: "Bab el-Mandeb", coords: [43.33, 12.58] },
+  strait_of_malacca: { label: "Strait of Malacca", coords: [100.3, 4.2] },
+};
+
+const KEY_GLOBAL_HUB_IDS = [
+  "cn",
+  "vn",
+  "tw",
+  "jp",
+  "sg",
+  "de",
+  "nl",
+  "ae",
+  "mx",
+  "ca",
+  "nyc",
+  "london",
+];
+
+const QUICK_HUB_CHIP_IDS = ["cn", "vn", "tw", "sg", "de", "nyc"];
+
+export function formatCorridorLabel(corridorId: string): string {
+  const known = CORRIDOR_META[corridorId];
+  if (known) return known.label;
+  return corridorId
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+export function corridorSeverityColor(prob: number, isDark: boolean): string {
+  if (prob >= 0.35) return isDark ? "#E53935" : "#DC2626";
+  if (prob >= 0.15) return isDark ? "#FBBF24" : "#D97706";
+  return isDark ? "#78D5E3" : "#15368A";
+}
+
 export interface ZoomableRouteMapProps {
   routeStops: RouteStop[];
   byId: Map<string, JurisdictionSummary>;
   previewStops?: RouteStop[] | null;
+  corridorForecasts?: CorridorDisruptionForecast[];
   tone?: "clarity" | "telemetry";
   printMode?: boolean;
   hideExpand?: boolean;
   onSelectLocation?: (loc: JurisdictionSummary) => void;
+  onAskCorridor?: (prompt: string) => void;
 }
 
 function MapViewport({
   routeStops,
   byId,
   previewStops,
+  corridorForecasts,
   tone = "clarity",
   printMode = false,
   allowWheelZoom = false,
   onSelectLocation,
+  onAskCorridor,
   onOpenExpand,
 }: ZoomableRouteMapProps & {
   allowWheelZoom?: boolean;
@@ -180,6 +225,62 @@ function MapViewport({
 
   const legs = useMemo(() => computeLegs(resolvedStops), [resolvedStops]);
   const previewLegs = useMemo(() => computeLegs(resolvedPreview), [resolvedPreview]);
+
+  const sortedCorridors = useMemo(() => {
+    if (!corridorForecasts || corridorForecasts.length === 0) return [];
+    return [...corridorForecasts].sort((a, b) => b.disruptionProb30d - a.disruptionProb30d);
+  }, [corridorForecasts]);
+
+  const showGlobalDiscovery =
+    resolvedStops.length === 0 &&
+    !printMode &&
+    (sortedCorridors.length > 0 || Boolean(onSelectLocation));
+
+  const globalHubMarkers = useMemo(() => {
+    if (!showGlobalDiscovery) return [];
+    const out: Array<{ loc: JurisdictionSummary; xPct: number; yPct: number }> = [];
+    for (const id of KEY_GLOBAL_HUB_IDS) {
+      const loc = byId.get(id);
+      if (!loc) continue;
+      const pt = projection([loc.lon, loc.lat]);
+      if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+      out.push({ loc, xPct: (pt[0] / MAP_W) * 100, yPct: (pt[1] / MAP_H) * 100 });
+    }
+    return out;
+  }, [showGlobalDiscovery, byId]);
+
+  const corridorMarkers = useMemo(() => {
+    if (!showGlobalDiscovery || sortedCorridors.length === 0) return [];
+    const out: Array<{
+      corridor: CorridorDisruptionForecast;
+      label: string;
+      xPct: number;
+      yPct: number;
+    }> = [];
+    for (const corridor of sortedCorridors) {
+      const meta = CORRIDOR_META[corridor.corridorId];
+      if (!meta) continue;
+      const pt = projection(meta.coords);
+      if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
+      out.push({
+        corridor,
+        label: meta.label,
+        xPct: (pt[0] / MAP_W) * 100,
+        yPct: (pt[1] / MAP_H) * 100,
+      });
+    }
+    return out;
+  }, [showGlobalDiscovery, sortedCorridors]);
+
+  const quickHubChips = useMemo(() => {
+    if (!showGlobalDiscovery) return [];
+    const out: JurisdictionSummary[] = [];
+    for (const id of QUICK_HUB_CHIP_IDS) {
+      const loc = byId.get(id);
+      if (loc) out.push(loc);
+    }
+    return out;
+  }, [showGlobalDiscovery, byId]);
 
   const positioned = useMemo<PositionedStop[]>(() => {
     const items: PositionedStop[] = [];
@@ -311,6 +412,70 @@ function MapViewport({
             ))}
           </svg>
 
+          {/* Global Discovery Mode: Clickable Trade Hubs & Live Chokepoints when no route is set yet */}
+          {showGlobalDiscovery &&
+            globalHubMarkers.map(({ loc, xPct, yPct }) => {
+              const scaleInv = zoom > 1 ? 1 / Math.min(zoom, 1.8) : 1;
+              return (
+                <button
+                  key={`hub-${loc.id}`}
+                  type="button"
+                  title={loc.name}
+                  aria-label={`Explore ${loc.name} trade rules`}
+                  onClick={() => onSelectLocation?.(loc)}
+                  style={{
+                    left: `${xPct}%`,
+                    top: `${yPct}%`,
+                    transform: `translate(-50%, -50%) scale(${scaleInv})`,
+                  }}
+                  className="pointer-events-auto absolute z-10 flex h-5 w-5 items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
+                >
+                  <span
+                    className="block h-2 w-2 rounded-sm border transition-transform hover:scale-125"
+                    style={{
+                      backgroundColor: isDark ? "#78D5E3" : "#15368A",
+                      borderColor: isDark ? "#090E15" : "#FFFFFF",
+                      opacity: 0.72,
+                    }}
+                  />
+                </button>
+              );
+            })}
+
+          {showGlobalDiscovery &&
+            corridorMarkers.map(({ corridor, label, xPct, yPct }) => {
+              const pct = Math.round(corridor.disruptionProb30d * 100);
+              const color = corridorSeverityColor(corridor.disruptionProb30d, isDark);
+              const scaleInv = zoom > 1 ? 1 / Math.min(zoom, 1.8) : 1;
+              return (
+                <button
+                  key={`corridor-${corridor.corridorId}`}
+                  type="button"
+                  title={`${label} — ${pct}% 30d disruption risk`}
+                  aria-label={`Analyze ${label} shipping corridor (${pct}% risk)`}
+                  onClick={() =>
+                    onAskCorridor?.(
+                      `Analyze current shipping disruption risk, rerouting options, and affected hardware supply chains for the ${label} corridor (30-day forecast ${pct}%).`
+                    )
+                  }
+                  style={{
+                    left: `${xPct}%`,
+                    top: `${yPct}%`,
+                    transform: `translate(-50%, -50%) scale(${scaleInv})`,
+                  }}
+                  className="pointer-events-auto absolute z-20 flex h-6 w-6 items-center justify-center border-0 bg-transparent p-0 cursor-pointer"
+                >
+                  <span
+                    className="block h-3 w-3 rounded-sm border-2 transition-transform hover:scale-125"
+                    style={{
+                      backgroundColor: color,
+                      borderColor: isDark ? "#090E15" : "#FFFFFF",
+                    }}
+                  />
+                </button>
+              );
+            })}
+
           {/* Real HTML Markers & Crisp Readable 12px Labels (never shrink to tiny SVG text on phones) */}
           {positioned.map((item) => {
             const meta = ROLE_META[item.stop.role];
@@ -409,9 +574,49 @@ function MapViewport({
                 </button>
               );
             })
+          ) : showGlobalDiscovery && sortedCorridors.length > 0 && onAskCorridor ? (
+            sortedCorridors.map((corridor) => {
+              const label = formatCorridorLabel(corridor.corridorId);
+              const pct = Math.round(corridor.disruptionProb30d * 100);
+              const color = corridorSeverityColor(corridor.disruptionProb30d, isDark);
+              return (
+                <button
+                  key={`chip-corridor-${corridor.corridorId}`}
+                  type="button"
+                  onClick={() =>
+                    onAskCorridor(
+                      `Analyze current shipping disruption risk, rerouting options, and affected hardware supply chains for the ${label} corridor (30-day forecast ${pct}%).`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  <span
+                    className="h-2 w-2 rounded-sm shrink-0"
+                    style={{ backgroundColor: color }}
+                  />
+                  <span>{label}</span>
+                  <span className="font-mono-code text-[11px] text-muted-foreground">{pct}%</span>
+                </button>
+              );
+            })
+          ) : showGlobalDiscovery && quickHubChips.length > 0 && onSelectLocation ? (
+            quickHubChips.map((loc) => (
+              <button
+                key={`chip-hub-${loc.id}`}
+                type="button"
+                onClick={() => onSelectLocation(loc)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+              >
+                <span
+                  className="h-2 w-2 rounded-sm shrink-0"
+                  style={{ backgroundColor: isDark ? "#78D5E3" : "#15368A" }}
+                />
+                <span>{loc.name}</span>
+              </button>
+            ))
           ) : (
             <span className="text-muted-foreground">
-              No active route stops yet — ask about a product and countries to plot your corridor.
+              No active route stops yet.
             </span>
           )}
         </div>
