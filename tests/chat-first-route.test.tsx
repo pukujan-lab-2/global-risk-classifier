@@ -9,6 +9,8 @@ import { ZoomableRouteMap } from "../src/components/chatFirst/ZoomableRouteMap.j
 import { RichAnswerText } from "../src/components/RichAnswerText.js";
 import { MultiChain2DGraph } from "../src/components/spatial/MultiChain2DGraph.js";
 import { InlineChatComponentCard } from "../src/components/chatFirst/InlineChatComponentCard.js";
+import { ResearchDeskHome } from "../src/components/chatFirst/ResearchDeskHome.js";
+import { buildDiscoverItemsFromRss } from "../server/discoverBriefing.js";
 import { JURISDICTION_ATLAS } from "../server/catalog.js";
 
 describe("Chat-First separate route & inline widgets", () => {
@@ -239,5 +241,82 @@ describe("Chat-First separate route & inline widgets", () => {
     expect(html).not.toContain("whitespace-nowrap sm:truncate text-sm font-semibold");
     expect(html).toContain("Vietnam (Override)");
     expect(html).toContain("~3.1%");
+  });
+
+  it("renders ResearchDeskHome cleanly in Technical dark and Friendly light modes", () => {
+    const briefing = {
+      generatedAt: "2027-01-01T20:00:00.000Z",
+      urgentHeadline: "Florida Straits LNG lanes on alert",
+      newsCount: 2,
+      items: [
+        {
+          id: "n1",
+          headline: "Florida Straits LNG lanes on alert",
+          source: "WSJ",
+          publishedAt: "Fri, 01 Jan 2027 19:00:00 GMT",
+          url: "https://example.com/lng",
+          category: "disruption" as const,
+          urgent: true,
+          prompt: "Analyze Florida Straits",
+        },
+      ],
+    };
+
+    for (const tone of ["telemetry", "clarity"] as const) {
+      const html = renderToStaticMarkup(
+        <ResearchDeskHome
+          tone={tone}
+          briefing={briefing}
+          corridorCount={4}
+          onAsk={() => {}}
+          onOpenGlobe={() => {}}
+        />
+      );
+      expect(html).toContain("URGENT");
+      expect(html).toContain("Florida Straits LNG lanes on alert");
+      expect(html).toContain("News (2)");
+      expect(html).toContain("Global Trade Corridors");
+      expect(html).toContain("4 active routes");
+      expect(html).toContain("48V Battery Pack");
+      expect(html).toContain("Humanoid Actuator");
+      expect(html).toContain("Agricultural Drone");
+      expect(html).toContain("AI Compute Wafer");
+      expect(html).not.toContain("Every route.");
+      expect(html).not.toContain("Complete E-bike");
+      expect(html).not.toContain("NaN");
+    }
+  });
+
+  it("parses, deduplicates, and prioritizes urgent headlines in buildDiscoverItemsFromRss", () => {
+    expect(buildDiscoverItemsFromRss([])).toEqual([]);
+    const rssA = `<rss><channel>
+      <item>
+        <title>Routine port volume report rises slightly - Reuters</title>
+        <link>https://news.example.com/routine</link>
+        <pubDate>Thu, 31 Dec 2026 12:00:00 GMT</pubDate>
+        <source>Reuters</source>
+      </item>
+      <item>
+        <title>Strikes trigger alert along maritime shipping lane - WSJ</title>
+        <link>https://news.example.com/urgent</link>
+        <pubDate>Fri, 01 Jan 2027 10:00:00 GMT</pubDate>
+        <source>WSJ</source>
+      </item>
+    </channel></rss>`;
+    const rssDup = `<rss><channel>
+      <item>
+        <title>Strikes trigger alert along maritime shipping lane - WSJ</title>
+        <link>https://news.example.com/urgent-2</link>
+        <pubDate>Fri, 01 Jan 2027 10:00:00 GMT</pubDate>
+        <source>WSJ</source>
+      </item>
+    </channel></rss>`;
+
+    const items = buildDiscoverItemsFromRss([rssA, rssDup], 6);
+    expect(items).toHaveLength(2);
+    expect(items[0].urgent).toBe(true);
+    expect(items[0].headline).toContain("Strikes trigger alert");
+    expect(items[0].source).toBe("WSJ");
+    expect(items[1].urgent).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { getDiscoverBriefing } from "./discoverBriefing.js";
 import { workshopAgent } from "./workshopAgent.js";
 import {chatRoute,blueprintRoute,fleetBlueprint} from "./fleetModels.js";
 import { buildAudienceInstruction, spatialInstructions } from "./spatialPrompt.js";
@@ -1179,6 +1180,12 @@ app.get("/api/sources/feed", async (req, res) => {
     return res.status(400).json({ error: "Unknown source feed key" });
   }
   const payload = await fetchFormattedOpenFeed(key);
+  res.json(payload);
+});
+
+app.get("/api/discover/briefing", async (req, res) => {
+  const forceRefresh = String(req.query.refresh ?? "") === "1";
+  const payload = await getDiscoverBriefing({ forceRefresh });
   res.json(payload);
 });
 
