@@ -87,7 +87,10 @@ export interface ChatFirstShellProps {
   onOpenSession: (session: ChatSession) => void;
   onDeleteSession: (sessionId: string) => void;
   onAsk: (question: string) => void;
-  onEmitWidget: (kind: InlineWidgetKind) => void;
+  onEmitWidget: (
+    kind: InlineWidgetKind,
+    opts?: { customPrompt?: string; default3d?: boolean }
+  ) => void;
   onUploadFiles: (files: File[], note?: string) => void;
   onOpenReport: () => void;
   onSelectLocation: (loc: JurisdictionSummary) => void;
@@ -430,7 +433,12 @@ export function ChatFirstShell({
                 loading={discoverLoading}
                 corridorCount={corridorForecasts.length}
                 onAsk={onAsk}
-                onOpenGlobe={() => onEmitWidget("globe")}
+                onOpenGlobe={() =>
+                  onEmitWidget("globe", {
+                    customPrompt: "Explore global trade corridors and live shipping chokepoints.",
+                    default3d: true,
+                  })
+                }
               />
             ) : (
               turns.map((turn) => (
@@ -595,7 +603,14 @@ export function ChatFirstShell({
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-0.5 whitespace-nowrap">
               <button
                 type="button"
-                onClick={() => onEmitWidget("globe")}
+                onClick={() =>
+                  routeStops.length === 0
+                    ? onEmitWidget("globe", {
+                        customPrompt: "Explore global trade corridors and live shipping chokepoints.",
+                        default3d: true,
+                      })
+                    : onEmitWidget("globe")
+                }
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 sm:px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
               >
                 <Globe size={13} className="text-muted-foreground" />
