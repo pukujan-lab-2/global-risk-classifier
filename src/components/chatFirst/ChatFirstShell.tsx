@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
+  Box,
   ChevronDown,
   FileDown,
+  Globe,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Paperclip,
   Plus,
+  Share2,
   Trash2,
   X,
 } from "lucide-react";
 import type { CorridorDisruptionForecast } from "../../../server/dataModel.js";
+import type { DiscoverBriefingPayload } from "../../../server/discoverBriefing.js";
 import type {
   IngestedFileSummary,
   ProjectIngestResult,
@@ -39,6 +43,7 @@ import {
   InlineChatComponentCard,
   type InlineWidgetKind,
 } from "./InlineChatComponentCard.js";
+import { ResearchDeskHome } from "./ResearchDeskHome.js";
 
 export interface ChatFirstTurnItem {
   id: string;
@@ -71,6 +76,8 @@ export interface ChatFirstShellProps {
   supplyLoading: boolean;
   analytics: ComplianceAnalyticsData | null;
   corridorForecasts: CorridorDisruptionForecast[];
+  discoverBriefing?: DiscoverBriefingPayload | null;
+  discoverLoading?: boolean;
   hubOverrides: Record<string, ComponentHubOverride>;
   hasUploadedDocs: boolean;
   lastIngestResult: ProjectIngestResult | null;
@@ -90,12 +97,6 @@ export interface ChatFirstShellProps {
   onLoadChoiceInBlueprint: (choice: A2UIChoiceCard) => void;
   onDeepDiveChoice: (choice: A2UIChoiceCard) => void;
 }
-
-const STARTER_PROMPTS = [
-  "Source 48V lithium-ion battery packs from China and sell in California",
-  "Compare shipping agricultural drones from Vietnam vs China to the US",
-  "Check rules for solar freeze dryers from China into Texas",
-];
 
 const MORE_WIDGET_ORDER: InlineWidgetKind[] = [
   "risk",
@@ -129,6 +130,8 @@ export function ChatFirstShell({
   supplyLoading,
   analytics,
   corridorForecasts,
+  discoverBriefing = null,
+  discoverLoading = false,
   hubOverrides,
   hasUploadedDocs,
   lastIngestResult,
@@ -371,7 +374,7 @@ export function ChatFirstShell({
             type="button"
             aria-label="Close sidebar overlay"
             onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 bg-background/70 backdrop-blur-xs border-0 cursor-pointer"
+            className="fixed inset-0 bg-background/80 border-0 cursor-pointer"
           />
           <aside className="relative z-10 flex h-full w-[264px] max-w-[82vw] flex-col border-r border-border bg-card shadow-xl">
             {sidebarContent}
@@ -383,7 +386,7 @@ export function ChatFirstShell({
       <div className="relative flex min-w-0 flex-1 flex-col">
         {/* Mobile Bar / Collapsed Reopen Bar */}
         <header
-          className={`flex items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 backdrop-blur ${
+          className={`flex items-center justify-between gap-2 border-b border-border bg-background/95 px-4 py-2.5 ${
             sidebarOpen ? "md:hidden" : ""
           }`}
         >
@@ -411,31 +414,24 @@ export function ChatFirstShell({
         {/* Scrollable Conversation Thread */}
         <div
           ref={scrollRef}
-          className="flex-1 overflow-y-auto px-4 py-6 sm:px-6"
+          className={`flex-1 overflow-y-auto px-4 sm:px-6 ${
+            turns.length === 0 ? "flex flex-col py-4 sm:py-6" : "py-6"
+          }`}
         >
-          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6">
+          <div
+            className={`mx-auto flex w-full flex-col gap-6 ${
+              turns.length === 0 ? "flex-1 max-w-[920px] justify-center" : "max-w-[780px]"
+            }`}
+          >
             {turns.length === 0 ? (
-              <div className="mx-auto mt-[10vh] flex max-w-xl flex-col items-center gap-4 text-center">
-                <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-                  Every route.{" "}
-                  <span className="text-[var(--accent)]">Verified.</span>
-                </h1>
-                <p className="m-0 text-sm text-muted-foreground">
-                  Ask about any product, supplier, or trade route. Maps, 3D models, duties, and reports print straight inside the chat as you ask for them.
-                </p>
-                <div className="mt-2 flex flex-wrap justify-center gap-2">
-                  {STARTER_PROMPTS.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => onAsk(prompt)}
-                      className="rounded-full border border-border bg-card px-3.5 py-2 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer text-left"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <ResearchDeskHome
+                tone={tone}
+                briefing={discoverBriefing}
+                loading={discoverLoading}
+                corridorCount={corridorForecasts.length}
+                onAsk={onAsk}
+                onOpenGlobe={() => onEmitWidget("globe")}
+              />
             ) : (
               turns.map((turn) => (
                 <div key={turn.id} className="chat-turn-optimized flex flex-col gap-3">
@@ -594,30 +590,33 @@ export function ChatFirstShell({
 
         {/* Sticky Quiet Bottom Composer */}
         <div className="border-t border-border bg-background/95 px-4 py-3 sm:px-6">
-          <div className="mx-auto flex w-full max-w-[780px] flex-col gap-2">
+          <div className="mx-auto flex w-full max-w-[920px] flex-col gap-2">
             {/* Compact On-Demand Component Triggers */}
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pb-0.5 whitespace-nowrap">
               <button
                 type="button"
                 onClick={() => onEmitWidget("globe")}
-                className="shrink-0 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 sm:px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
               >
+                <Globe size={13} className="text-muted-foreground" />
                 <span className="sm:hidden">Globe</span>
                 <span className="hidden sm:inline">Route globe</span>
               </button>
               <button
                 type="button"
                 onClick={() => onEmitWidget("blueprint")}
-                className="shrink-0 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 sm:px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
               >
+                <Box size={13} className="text-muted-foreground" />
                 <span className="sm:hidden">Blueprint</span>
                 <span className="hidden sm:inline">3D blueprint</span>
               </button>
               <button
                 type="button"
                 onClick={() => onEmitWidget("graph")}
-                className="shrink-0 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 sm:px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
               >
+                <Share2 size={13} className="text-muted-foreground" />
                 <span className="sm:hidden">Graph</span>
                 <span className="hidden sm:inline">3D supply graph</span>
               </button>
@@ -627,7 +626,7 @@ export function ChatFirstShell({
                   type="button"
                   aria-expanded={moreOpen}
                   onClick={() => setMoreOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 sm:px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 sm:px-3 py-1.5 text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
                 >
                   <span className="sm:hidden">More</span>
                   <span className="hidden sm:inline">More views</span>
@@ -679,7 +678,7 @@ export function ChatFirstShell({
             {/* Prompt Input */}
             <form
               onSubmit={handleSubmit}
-              className="flex items-center gap-2 rounded-2xl border border-border bg-card p-1.5 pl-2 shadow-xs focus-within:border-[var(--line-strong)]"
+              className="flex items-center gap-2 rounded-xl border border-border bg-card p-1.5 pl-2 focus-within:border-[var(--line-strong)]"
             >
               <input
                 ref={fileInputRef}
@@ -693,22 +692,34 @@ export function ChatFirstShell({
                 aria-label="Upload parts list or certificate"
                 disabled={uploadingFiles}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-40"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer disabled:opacity-40"
               >
                 <Paperclip size={16} />
               </button>
-              <input
-                type="text"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder="Ask about a product, parts, globe, duties, or upload..."
-                className="min-w-0 flex-1 bg-transparent px-1 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-              />
+              <div className="relative min-w-0 flex-1">
+                <input
+                  id="chat-first-prompt"
+                  type="text"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder=" "
+                  aria-label="Ask anything"
+                  className="peer w-full bg-transparent px-1 py-2 text-sm text-foreground focus:outline-none"
+                />
+                {!draft && (
+                  <label
+                    htmlFor="chat-first-prompt"
+                    className="pointer-events-none absolute left-1 top-1/2 -translate-y-1/2 text-sm text-muted-foreground"
+                  >
+                    Ask anything
+                  </label>
+                )}
+              </div>
               <button
                 type="submit"
                 aria-label="Send message"
                 disabled={!draft.trim() || busyQuery}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 cursor-pointer"
               >
                 <ArrowUp size={16} />
               </button>

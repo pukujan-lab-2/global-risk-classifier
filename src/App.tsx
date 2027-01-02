@@ -11,6 +11,7 @@ import {
 } from "./router.js";
 import { isChatFirstPath } from "./routeUtils.js";
 import { ChatFirstShell } from "./components/chatFirst/ChatFirstShell.js";
+import type { DiscoverBriefingPayload } from "../server/discoverBriefing.js";
 import {
   detectInlineWidgetKind,
   INLINE_WIDGET_META,
@@ -798,6 +799,17 @@ export default function App() {
     },
     enabled: reportModalOpen,
     staleTime: 60_000,
+  });
+
+  const discoverBriefingQuery = useQuery<DiscoverBriefingPayload | null>({
+    queryKey: ["discover-briefing"],
+    queryFn: async () => {
+      const res = await fetch("/api/discover/briefing");
+      if (!res.ok) return null;
+      return (await res.json()) as DiscoverBriefingPayload;
+    },
+    staleTime: 5 * 60_000,
+    enabled: isChatFirst && followUps.length === 0,
   });
 
   const createSessionMutation = useMutation({
@@ -2352,6 +2364,8 @@ export default function App() {
           supplyLoading={hasProduct && supplyChainQuery.isFetching && !supplyChainQuery.data}
           analytics={complianceAnalyticsQuery.data ?? null}
           corridorForecasts={reportCorridorsQuery.data?.data?.forecasts ?? []}
+          discoverBriefing={discoverBriefingQuery.data ?? null}
+          discoverLoading={discoverBriefingQuery.isLoading}
           hubOverrides={hubOverrides}
           hasUploadedDocs={Boolean(uploadedDocContext.trim())}
           lastIngestResult={lastIngestResult}
